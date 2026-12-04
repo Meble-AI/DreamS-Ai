@@ -1,0 +1,140 @@
+@import url("https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono&family=Manrope:wght@400;600;700;800&display=swap");
+
+@property --front   { syntax: "<color>"; inherits: true; initial-value: #3b4047; }
+@property --front2  { syntax: "<color>"; inherits: true; initial-value: #23272c; }
+@property --counter { syntax: "<color>"; inherits: true; initial-value: #f1eee8; }
+@property --counter2{ syntax: "<color>"; inherits: true; initial-value: #d7d1c4; }
+@property --splash  { syntax: "<color>"; inherits: true; initial-value: #dcd7cb; }
+@property --splash2 { syntax: "<color>"; inherits: true; initial-value: #c4bdae; }
+@property --handle  { syntax: "<color>"; inherits: true; initial-value: #e6bd62; }
+@property --wall    { syntax: "<color>"; inherits: true; initial-value: #ece8e0; }
+@property --wall2   { syntax: "<color>"; inherits: true; initial-value: #d9d3c5; }
+@property --floor   { syntax: "<color>"; inherits: true; initial-value: #a9825a; }
+@property --floor2  { syntax: "<color>"; inherits: true; initial-value: #8b6742; }
+
+.studio-home {
+  --gold: #d8aa4c;
+  --gold-hi: #f4ca73;
+  --gold-deep: #8a6715;
+  --ink: #07090d;
+  --ink2: #0c1016;
+  --paper: #f3efe6;
+  --line: #e7dfcd;
+  --font-serif: "Instrument Serif", "Playfair Display", Georgia, "Times New Roman", serif;
+  --font-sans: "Manrope", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* ───────── Typografia ───────── */
+.font-display { font-family: var(--font-sans); letter-spacing: -0.012em; }
+.font-serif-d { font-family: var(--font-serif); font-weight: 400; }
+.font-mono-d  { font-family: var(--font-mono); }
+.font-contract { font-family: "Carlito", "Calibri", "Segoe UI", sans-serif; }
+
+.text-gold {
+  background: linear-gradient(100deg, #b88a2e, #f4ca73 42%, #d8aa4c 62%, #f7dc9c);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.text-gold-anim {
+  background: linear-gradient(100deg, #c9992f 0%, #f7dc9c 25%, #d8aa4c 50%, #f4ca73 75%, #c9992f 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: goldShift 7s linear infinite;
+}
+.outline-text { -webkit-text-stroke: 1px rgba(244, 202, 115, 0.55); color: transparent; }
+.outline-text-soft { -webkit-text-stroke: 1px rgba(255, 255, 255, 0.14); color: transparent; }
+
+/* ───────── Faktura filmowa (ziarno) ───────── */
+.grain { position: relative; isolation: isolate; }
+.grain::before {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  opacity: 0.09; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+/* ───────── Przyciski ───────── */
+.btn-gold {
+  position: relative; overflow: hidden;
+  background: linear-gradient(135deg, #d8aa4c, #f4ca73 55%, #e3b85c);
+  color: var(--ink); font-weight: 800;
+  box-shadow: 0 12px 32px -12px rgba(216, 170, 76, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  transition: transform 0.2s, box-shadow 0.2s, filter 0.2s;
+}
+.btn-gold::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.6) 50%, transparent 70%);
+  transform: translateX(-120%); transition: transform 0.7s ease;
+}
+.btn-gold:hover { transform: translateY(-1px); filter: brightness(1.05); }
+.btn-gold:hover::after { transform: translateX(120%); }
+.btn-gold:active { transform: translateY(0) scale(0.99); }
+
+.btn-ghost {
+  border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.04);
+  color: #e5e7eb; font-weight: 700; backdrop-filter: blur(6px);
+  transition: border-color 0.2s, color 0.2s, background 0.2s;
+}
+.btn-ghost:hover { border-color: rgba(244, 202, 115, 0.6); color: var(--gold-hi); background: rgba(216, 170, 76, 0.08); }
+
+/* ───────── Karty ───────── */
+.hairline {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--ink2), var(--ink2)) padding-box,
+    linear-gradient(140deg, rgba(244, 202, 115, 0.65), rgba(244, 202, 115, 0.06) 35%, rgba(216, 170, 76, 0.04) 65%, rgba(244, 202, 115, 0.45)) border-box;
+}
+.spot { position: relative; overflow: hidden; }
+.spot::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.3s;
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgba(244, 202, 115, 0.15), transparent 55%);
+}
+.spot:hover::before { opacity: 1; }
+
+/* ───────── Animacje ───────── */
+.reveal {
+  opacity: 0; transform: translateY(26px);
+  transition: opacity 0.9s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition-delay: var(--d, 0ms);
+}
+.reveal.in { opacity: 1; transform: none; }
+
+.draw {
+  stroke-dasharray: 1; stroke-dashoffset: 1;
+  animation: draw 2.2s cubic-bezier(0.6, 0.1, 0.2, 1) forwards; animation-delay: var(--d, 0s);
+}
+.fade-d { opacity: 0; animation: fadeIn 0.9s ease forwards; animation-delay: var(--d, 0s); }
+.steam { animation: steam 3.4s ease-in-out infinite; transform-box: fill-box; }
+.floaty { animation: floaty 6s ease-in-out infinite; }
+
+.marquee-track { display: flex; width: max-content; animation: marquee 48s linear infinite; }
+.marquee:hover .marquee-track { animation-play-state: paused; }
+
+.cfg {
+  transition:
+    --front 0.8s ease, --front2 0.8s ease, --counter 0.8s ease, --counter2 0.8s ease,
+    --splash 0.8s ease, --splash2 0.8s ease, --handle 0.8s ease, --wall 0.8s ease,
+    --wall2 0.8s ease, --floor 0.8s ease, --floor2 0.8s ease;
+}
+
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes slide { 0% { transform: translateX(-120%); } 100% { transform: translateX(380%); } }
+@keyframes fadeIn { to { opacity: 1; } }
+@keyframes goldShift { to { background-position: -220% 0; } }
+@keyframes marquee { to { transform: translateX(-50%); } }
+@keyframes steam { 0% { opacity: 0; transform: translateY(6px); } 40% { opacity: 0.75; } 100% { opacity: 0; transform: translateY(-10px); } }
+@keyframes floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes popIn { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
+.anim-fadeUp { animation: fadeUp 0.45s ease both; }
+.anim-pop { animation: popIn 0.2s ease both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal { opacity: 1; transform: none; transition: none; }
+  .draw { animation: none; stroke-dashoffset: 0; }
+  .fade-d { animation: none; opacity: 1; }
+  .marquee-track, .steam, .floaty, .text-gold-anim { animation: none; }
+}
+
+
+.studio-home { font-family: var(--font-sans); }
+.studio-ruler { background: repeating-linear-gradient(to bottom, #f4ca7377 0 1px, transparent 1px 12px); }
