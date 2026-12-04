@@ -25,6 +25,11 @@ export function cabinetSchedule(design: KitchenDesign) {
   return cabinets.length && cabinets.every(validModule) ? cabinets : [];
 }
 
+export function cabinetDocumentId(wall: string | null, index: number) {
+  const prefix = wall?.trim().toUpperCase().match(/^(?:ŚCIANA\s+)?([A-Z0-9]{1,6})$/)?.[1] ?? "SZ";
+  return `${prefix}-${String(index + 1).padStart(2, "0")}`;
+}
+
 function standardCabinet(module: Module) {
   const name = `${module.name} ${module.function || ""} ${module.notes || ""}`.toLowerCase();
   return ["dolna", "wiszaca"].includes(module.category) &&
@@ -64,7 +69,7 @@ export async function kitchenWorkbook(cabinets: Module[], design: KitchenDesign,
   const schedule = book.addWorksheet("Szafki");
   schedule.addRow(["ID", "Nazwa", "Ściana", "Szer. mm", "Wys. mm", "Gł. mm", "Szt."]);
   cabinets.forEach((cabinet, index) => schedule.addRow([
-    index + 1, cabinet.name, cabinet.wall || "Do ustalenia",
+    cabinetDocumentId(cabinet.wall, index), cabinet.name, cabinet.wall || "Do ustalenia",
     cabinet.width_mm, cabinet.height_mm, cabinet.depth_mm, cabinet.quantity,
   ]));
 
@@ -79,7 +84,7 @@ export async function kitchenWorkbook(cabinets: Module[], design: KitchenDesign,
   const midpoint = base + frontExtra + lighting;
   const round = (value: number) => Math.round(value / 100) * 100;
   estimate.addRows([
-    ["Pozycja", "Materiał / reguła", "Ilość / PLN"],
+    ["Pozycja", "Materiał / reguła", "Ilość lub kwota od", "Jednostka / uwagi", "Kwota do (PLN)"],
     ["Korpus", materials?.carcass || "Płyta 18 mm", Number((area.carcass * 1.15).toFixed(2)), "m² z zapasem 15%"],
     ["Front", front || "Do ustalenia", Number((area.fronts * 1.15).toFixed(2)), "m² z zapasem 15%"],
     ["Plecy", "Szacunek powierzchni", Number((area.backs * 1.15).toFixed(2)), "m² z zapasem 15%"],
@@ -87,7 +92,7 @@ export async function kitchenWorkbook(cabinets: Module[], design: KitchenDesign,
     ["Zabudowa", `${area.meters.toFixed(2)} mb modułów × ${pricing.basePricePerMeter} zł`, round(base)],
     ["Dopłata za fronty", front || "Do ustalenia", frontExtra],
     ["Oświetlenie", "Szacunek", lighting],
-    ["Przedział orientacyjny", "PLN, stawki modelowe DreamS AI", round(midpoint * 0.8), round(midpoint * 1.25)],
+    ["Przedział orientacyjny", "PLN, stawki modelowe DreamS AI", round(midpoint * 0.8), "PLN", round(midpoint * 1.25)],
   ]);
 
   if (workshop) {
@@ -97,18 +102,19 @@ export async function kitchenWorkbook(cabinets: Module[], design: KitchenDesign,
       ["Plecy", "Dolne nakładane 3 mm, wiszące HDF 3 mm wpuszczane od tyłu na listwy. Dobierz mocowanie do systemu."],
       ["Fronty", "Układ nakładany, szczeliny 3 mm. Zweryfikuj nakładanie i wiercenia w instrukcji wybranych zawiasów."],
       ["Zakres montażu", "Przed rozkrojem sprawdź szczeliny przy ścianach, blaty, cokoły i panele na rzeczywistym pomiarze. Dobierz kotwy do podłoża i obciążenia."],
+      ["Okleinowanie", "Cztery krawędzie po kolei: długość 1, szerokość 1, długość 2, szerokość 2. Wartości w mm na sztukę. 0 oznacza krawędź bez okleiny."],
       ["Wymiary cięcia", "Wymiary nominalne po oklejeniu. Przed przekazaniem zamówienia ustal kompensację grubości ABS i potwierdź wymiar surowej formatki."],
       ["Rozkrój płyt", `Układ pasowy dla orientacyjnej płyty ${settings.length} × ${settings.width} mm, rzaz ${settings.kerf} mm, brzegowanie ${settings.trim} mm z każdej strony. Wymiar po brzegowaniu ${settings.length - 2 * settings.trim} × ${settings.width - 2 * settings.trim} mm. Rzaz jest liczony między pasami i formatkami. Zweryfikuj format każdej płyty i HDF z dostawcą.`],
       ["Współrzędne", "X liczony wzdłuż długości płyty, Y wzdłuż szerokości, od tego samego narożnika. Najpierw rozdziel pasy wzdłuż długości, potem skróć pasy na formatki. Zachowano orientację dekoru przez brak obrotu elementów."],
     ]);
 
     const parts = book.addWorksheet("Formatki");
-    parts.addRow(["Szafka", "Element", "Materiał", "Długość mm", "Szerokość mm", "Grubość mm", "Szt.", "Okleina", "ID formatki"]);
+    parts.addRow(["Szafka", "Element", "Materiał", "Długość mm", "Szerokość mm", "Grubość mm", "Szt.", "Okleina", "ID formatki", "Długość okleiny 1 (mm)", "Szerokość okleiny 1 (mm)", "Długość okleiny 2 (mm)", "Szerokość okleiny 2 (mm)", "Kierunek dekoru"]);
     const cutParts: SheetPart[] = [];
     const hardware = book.addWorksheet("Okucia");
     hardware.addRow(["Szafka", "Okucie", "Szt.", "Specyfikacja"]);
-    cabinets.forEach(({ width_mm: w, height_mm: h, depth_mm: d, quantity: q, category }, index) => {
-      const cabinet = String(index + 1);
+    cabinets.forEach(({ width_mm: w, height_mm: h, depth_mm: d, quantity: q, category, wall: wallName }, index) => {
+      const cabinet = cabinetDocumentId(wallName, index);
       const wall = category === "wiszaca";
       const doorCount = hingedFrontCount(w);
       const hingeCount = h > 900 ? 3 : 2;
@@ -127,7 +133,10 @@ export async function kitchenWorkbook(cabinets: Module[], design: KitchenDesign,
         const id = `${cabinetId}-${partIndex + 1}`;
         const group = name === "Front" ? "Fronty" : name === "Plecy" ? "Plecy" : "Korpus";
         cutParts.push({ id, cabinet: cabinetId, name, group, material, length, width, thickness: boardThickness, quantity, edging });
-        parts.addRow([...row, id]);
+        const edges = group === "Fronty" ? [length, width, length, width]
+          : edging === "—" ? [0, 0, 0, 0] : [length, 0, 0, 0];
+        parts.addRow([...row, id, ...edges, group === "Plecy" ? "—" : "Wzdłuż długości formatki"]);
+
       });
       const hardwareRows: Hardware[] = [
         [cabinet, "Zawias puszkowy z prowadnikiem", hingeCount * doorCount * q, "Do frontów nakładanych, dobierz wg ciężaru i tabeli producenta"],
@@ -222,6 +231,8 @@ export async function kitchenWorkbook(cabinets: Module[], design: KitchenDesign,
 
   for (const sheet of book.worksheets) {
     sheet.views = [{ state: "frozen", ySplit: 1 }];
+    sheet.pageSetup = { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "1:1" };
+    sheet.getRow(1).height = 30;
     sheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
     sheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF242421" } };
     sheet.columns.forEach((column, index) => {
