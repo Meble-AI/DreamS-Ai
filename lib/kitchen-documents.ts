@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
-import { planBoardCuts, sheetSettings, type SheetPart } from "@/lib/board-cut-plan";
+import sharp from "sharp";
+import { planBoardCuts, sheetSettings, type SheetPart, type SheetSettings } from "@/lib/board-cut-plan";
 import { hingedFrontCount } from "@/lib/cabinet-fronts";
 import { pricing } from "@/lib/pricing";
 import type { KitchenDesign, KitchenModule } from "@/lib/ai/designKitchen";
@@ -50,7 +51,7 @@ function estimateBoardArea(cabinets: Module[]) {
   }, { carcass: 0, fronts: 0, backs: 0, meters: 0 });
 }
 
-export async function kitchenWorkbook(cabinets: Module[], design: KitchenDesign, workshop: boolean) {
+export async function kitchenWorkbook(cabinets: Module[], design: KitchenDesign, workshop: boolean, settings: SheetSettings = sheetSettings) {
   const book = new ExcelJS.Workbook();
   book.creator = "DreamS AI";
   const scope = book.addWorksheet("Założenia");
@@ -97,7 +98,7 @@ export async function kitchenWorkbook(cabinets: Module[], design: KitchenDesign,
       ["Fronty", "Układ nakładany, szczeliny 3 mm. Zweryfikuj nakładanie i wiercenia w instrukcji wybranych zawiasów."],
       ["Zakres montażu", "Przed rozkrojem sprawdź szczeliny przy ścianach, blaty, cokoły i panele na rzeczywistym pomiarze. Dobierz kotwy do podłoża i obciążenia."],
       ["Wymiary cięcia", "Wymiary nominalne po oklejeniu. Przed przekazaniem zamówienia ustal kompensację grubości ABS i potwierdź wymiar surowej formatki."],
-      ["Rozkrój płyt", `Układ pasowy dla orientacyjnej płyty ${sheetSettings.length} × ${sheetSettings.width} mm, rzaz ${sheetSettings.kerf} mm, margines ${sheetSettings.trim} mm z każdej strony. Zweryfikuj format każdej płyty i HDF z dostawcą.`],
+      ["Rozkrój płyt", `Układ pasowy dla orientacyjnej płyty ${settings.length} × ${settings.width} mm, rzaz ${settings.kerf} mm, brzegowanie ${settings.trim} mm z każdej strony. Wymiar po brzegowaniu ${settings.length - 2 * settings.trim} × ${settings.width - 2 * settings.trim} mm. Rzaz jest liczony między pasami i formatkami. Zweryfikuj format każdej płyty i HDF z dostawcą.`],
       ["Współrzędne", "X liczony wzdłuż długości płyty, Y wzdłuż szerokości, od tego samego narożnika. Najpierw rozdziel pasy wzdłuż długości, potem skróć pasy na formatki. Zachowano orientację dekoru przez brak obrotu elementów."],
     ]);
 
@@ -145,26 +146,72 @@ export async function kitchenWorkbook(cabinets: Module[], design: KitchenDesign,
       hardware.addRows(hardwareRows);
     });
 
-    const cutPlan = planBoardCuts(cutParts);
+    const cutPlan = planBoardCuts(cutParts, settings);
+    const summary = book.addWorksheet("Podsumowanie płyt");
+    summary.addRow(["Materiał", "Rodzaj", "Grubość mm", "Format mm", "Liczba płyt"]);
+    const stockCounts = new Map<string, { stock: SheetPart; count: number }>();
+    for (const { stock } of cutPlan.sheets) {
+      const key = JSON.stringify([stock.material, stock.group, stock.thickness]);
+      const entry = stockCounts.get(key);
+      if (entry) {
+        entry.count += 1;
+      } else {
+        stockCounts.set(key, { stock, count: 1 });
+      }
+    }
+    const format = `${settings.width} × ${settings.length}`;
+    for (const { stock, count } of stockCounts.values()) {
+      summary.addRow([stock.material, stock.group, stock.thickness, format, count]);
+    }
+    summary.addRow(["Razem", "", "", format, cutPlan.sheets.length]).font = { bold: true };
+    if (cutPlan.unplaced.length) {
+      const count = cutPlan.unplaced.reduce((total, part) => total + part.quantity, 0);
+      summary.addRow(["Formatki poza formatem płyty — sztuki nieuwzględnione w planie", "", "", "", count]);
+      summary.getRow(summary.rowCount).height = 42;
+    }
+
     const stock = book.addWorksheet("Płyty");
     stock.addRow(["Płyta", "Materiał", "Grupa", "Grubość mm", "Długość mm", "Szerokość mm", "Formatek", "Wykorzystanie"]);
     const cuts = book.addWorksheet("Rozkrój");
     cuts.addRow(["Płyta", "Element", "ID sztuki", "Szafka", "Pas", "X mm", "Y mm", "Długość mm", "Szerokość mm", "Okleina"]);
 
-    cutPlan.sheets.forEach((sheet, index) => {
+    const diagrams = book.addWorksheet("Schematy płyt");
+    diagrams.addRow(["Schematy cięcia", "Szary: brzegowanie. Niebieski: formatka. Jasne pole: pozostały obszar. Wymiary i współrzędne w arkuszu Rozkrój."]);
+    for (const [index, sheet] of cutPlan.sheets.entries()) {
       const sheetId = index + 1;
+      const title = diagrams.addRow([
+        `Płyta ${sheetId}`,
+        `${sheet.stock.material} · ${sheet.stock.thickness} mm · ${settings.length} × ${settings.width} mm`,
+      ]);
+      const shapes = sheet.placements.map(({ part, x, y, copy }) => {
+        const label = `${part.id}/${copy}`;
+        const size = Math.min(42, part.width / 2, part.length / (label.length * 0.75));
+        return `<rect x="${x}" y="${y}" width="${part.length}" height="${part.width}" fill="#b9ddf0" stroke="#31536b" stroke-width="2"/><text x="${x + part.length / 2}" y="${y + part.width / 2 + size / 3}" font-size="${size}" text-anchor="middle">${label}</text>`;
+      }).join("");
+      const height = Math.round(660 * settings.width / settings.length);
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="660" height="${height}" viewBox="0 0 ${settings.length} ${settings.width}">
+        <rect width="100%" height="100%" fill="#7b8388"/>
+        <rect x="${settings.trim}" y="${settings.trim}" width="${settings.length - 2 * settings.trim}" height="${settings.width - 2 * settings.trim}" fill="#f3f5f6"/>
+        ${shapes}
+      </svg>`;
+      const image = await sharp(Buffer.from(svg)).png().toBuffer();
+      const imageId = book.addImage({ base64: image.toString("base64"), extension: "png" });
+      diagrams.addImage(imageId, { tl: { col: 0, row: title.number }, ext: { width: 660, height } });
+      for (let row = 1; row <= Math.ceil(height / 20) + 1; row++) {
+        diagrams.addRow([]).height = 15;
+      }
       const usedArea = sheet.placements.reduce((total, { part }) => total + part.length * part.width, 0);
       stock.addRow([
         sheetId, sheet.stock.material, sheet.stock.group, sheet.stock.thickness,
-        sheetSettings.length, sheetSettings.width, sheet.placements.length,
-        usedArea / (sheetSettings.length * sheetSettings.width),
+        settings.length, settings.width, sheet.placements.length,
+        usedArea / (settings.length * settings.width),
       ]).getCell(8).numFmt = "0.0%";
       sheet.placements.forEach(({ part, copy, strip, x, y }) => {
         cuts.addRow([
           sheetId, part.name, `${part.id}/${copy}`, part.cabinet, strip, x, y, part.length, part.width, part.edging,
         ]);
       });
-    });
+    }
 
     if (cutPlan.unplaced.length) {
       const oversized = book.addWorksheet("Poza formatem płyty");

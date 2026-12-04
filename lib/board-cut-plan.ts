@@ -13,6 +13,15 @@ export type SheetPart = {
 
 export const sheetSettings = { length: 2800, width: 2070, trim: 10, kerf: 4 };
 export type SheetSettings = typeof sheetSettings;
+export const cutSettingLimits = { trim: 50, kerf: 10 };
+export type CutSettings = Pick<SheetSettings, "trim" | "kerf">;
+
+export function validCutSettings(value: unknown): value is CutSettings {
+  if (!value || typeof value !== "object" || !("trim" in value) || !("kerf" in value)) return false;
+  const { trim, kerf } = value;
+  return typeof trim === "number" && Number.isFinite(trim) && trim >= 0 && trim <= cutSettingLimits.trim &&
+    typeof kerf === "number" && Number.isFinite(kerf) && kerf > 0 && kerf <= cutSettingLimits.kerf;
+}
 
 type Placement = {
   part: SheetPart;
@@ -40,7 +49,7 @@ export function planBoardCuts(parts: SheetPart[], settings: SheetSettings = shee
 
   for (const part of sorted) {
     // All parts retain their original grain direction. Stock groups never mix.
-    if (part.length + kerf > usableLength || part.width + kerf > usableWidth) {
+    if (part.length > usableLength || part.width > usableWidth) {
       unplaced.push(part);
       continue;
     }
@@ -51,10 +60,10 @@ export function planBoardCuts(parts: SheetPart[], settings: SheetSettings = shee
 
     for (let copy = 1; copy <= part.quantity; copy += 1) {
       let sheet = sheets.find((candidate) => candidate.strips.some(
-        (strip) => strip.width === part.width && strip.usedLength + part.length + kerf <= usableLength,
+        (strip) => strip.width === part.width && strip.usedLength + part.length <= usableLength,
       ));
       if (!sheet) {
-        sheet = sheets.find((candidate) => candidate.usedWidth + part.width + kerf <= usableWidth);
+        sheet = sheets.find((candidate) => candidate.usedWidth + part.width <= usableWidth);
       }
       if (!sheet) {
         sheet = { stock: part, usedWidth: 0, strips: [], placements: [] };
@@ -62,7 +71,7 @@ export function planBoardCuts(parts: SheetPart[], settings: SheetSettings = shee
       }
 
       let strip = sheet.strips.find((candidate) =>
-        candidate.width === part.width && candidate.usedLength + part.length + kerf <= usableLength,
+        candidate.width === part.width && candidate.usedLength + part.length <= usableLength,
       );
       if (!strip) {
         strip = { width: part.width, usedLength: 0, y: trim + sheet.usedWidth };

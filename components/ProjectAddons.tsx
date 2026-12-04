@@ -2,18 +2,19 @@
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { cutSettingLimits, sheetSettings, validCutSettings, type CutSettings } from "@/lib/board-cut-plan";
 import { addonPrice, type Addon, projectAddons } from "@/lib/project-addons";
 import { supabase } from "@/lib/supabase";
 
 type Status = { paid: Record<Addon, boolean>; available: Record<Addon, boolean> };
 
-async function requestAddon(projectId: string, action: string, sessionId: string | null, addon?: Addon, signal?: AbortSignal) {
+async function requestAddon(projectId: string, action: string, sessionId: string | null, addon?: Addon, signal?: AbortSignal, cutSettings?: CutSettings) {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) throw new Error("Zaloguj się ponownie, aby otworzyć dodatki.");
   const response = await fetch("/api/project-addons", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
-    body: JSON.stringify({ projectId, action, addon, sessionId }),
+    body: JSON.stringify({ projectId, action, addon, sessionId, cutSettings }),
     signal,
   });
   if (!response.ok) {
@@ -40,6 +41,10 @@ function ProjectAddonOptions({ projectId }: { projectId: string }) {
   const [busy, setBusy] = useState<Addon | null>(null);
   const [checkCount, setCheckCount] = useState(0);
   const lock = useRef(false);
+  const [trim, setTrim] = useState(String(sheetSettings.trim));
+  const [kerf, setKerf] = useState(String(sheetSettings.kerf));
+  const cutSettings = { trim: trim === "" ? NaN : Number(trim), kerf: Number(kerf) };
+  const cutSettingsValid = validCutSettings(cutSettings);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -51,7 +56,7 @@ function ProjectAddonOptions({ projectId }: { projectId: string }) {
   }, [projectId, sessionId, checkCount]);
 
   async function handleAddon(addon: Addon) {
-    if (!status || lock.current) return;
+    if (!status || lock.current || (addon === "workshop" && status.paid.workshop && !cutSettingsValid)) return;
     lock.current = true;
     setBusy(addon);
     setError("");
@@ -64,7 +69,7 @@ function ProjectAddonOptions({ projectId }: { projectId: string }) {
         return;
       }
 
-      const response = await requestAddon(projectId, "download", sessionId, addon);
+      const response = await requestAddon(projectId, "download", sessionId, addon, undefined, addon === "workshop" ? cutSettings : undefined);
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement("a");
       link.href = url;
@@ -107,7 +112,7 @@ function ProjectAddonOptions({ projectId }: { projectId: string }) {
               <p className="mt-2 text-sm leading-6 text-gray-300">
                 {addon === "estimate"
                   ? "Orientacyjny koszt, rozpiska szafek i szacunkowe zużycie materiałów. Plik Excel."
-                  : "Formatki, okleina, lista okuć i orientacyjny układ elementów na płytach dla standardowych szafek. Plik Excel."}
+                  : "Formatki, okleina, lista okuć i zwymiarowany układ elementów na płytach dla standardowych szafek. Plik Excel."}
               </p>
               {status && !available && (
                 <p className="mt-3 text-sm text-amber-200">
@@ -116,8 +121,24 @@ function ProjectAddonOptions({ projectId }: { projectId: string }) {
                 </p>
               )}
               {available && needsEstimate && <p className="mt-3 text-sm text-gray-400">Dostępny po zakupie kosztorysu.</p>}
+              {addon === "workshop" && paid && available && (
+                <fieldset className="mt-4 grid grid-cols-2 gap-3">
+                  <legend className="mb-2 text-sm text-gray-300">Płyta {sheetSettings.width} × {sheetSettings.length} mm</legend>
+                  <label className="text-sm text-gray-300">
+                    Brzegowanie na stronę (mm)
+                    <input type="number" min="0" max={cutSettingLimits.trim} step="any" value={trim}
+                      onChange={(event) => setTrim(event.target.value)} className="mt-1 w-full rounded border border-white/25 bg-black/20 px-2 py-1 text-white" />
+                  </label>
+                  <label className="text-sm text-gray-300">
+                    Rzaz (mm)
+                    <input type="number" min="0.1" max={cutSettingLimits.kerf} step="any" value={kerf}
+                      onChange={(event) => setKerf(event.target.value)} className="mt-1 w-full rounded border border-white/25 bg-black/20 px-2 py-1 text-white" />
+                  </label>
+                  {!cutSettingsValid && <p className="col-span-2 text-sm text-amber-200">Brzegowanie 0–50 mm, rzaz powyżej 0 do 10 mm.</p>}
+                </fieldset>
+              )}
               <button type="button" onClick={() => void handleAddon(addon)}
-                disabled={!available || busy !== null || needsEstimate}
+                disabled={!available || busy !== null || needsEstimate || (addon === "workshop" && paid && !cutSettingsValid)}
                 className="mt-4 w-full rounded-xl bg-[#f0c56e] px-4 py-3 font-bold text-[#101014] disabled:opacity-45">
                 {busy === addon ? "Chwilę…" : paid ? "Pobierz Excel" : `Odblokuj za ${addonPrice(addon)}`}
               </button>
