@@ -1,6 +1,7 @@
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
+import { alignUpperCabinets } from "@/lib/ai/upperCabinetAlignment";
 import { kitchenImageModel } from "@/lib/ai/imageModel";
 import OpenAI from "openai";
 
@@ -533,57 +534,7 @@ function enforceBasicKitchenLogic(
     );
   }
 
-  const normalizedModules =
-    modules.map(
-      (
-        module: any
-      ) => {
-
-        const text =
-          `${module?.name || ""} ${module?.category || ""} ${module?.function || ""}`
-            .toLowerCase();
-
-        const isUpper =
-          text.includes("górn") ||
-          text.includes("gorn") ||
-          text.includes("wisząc") ||
-          text.includes("wiszac") ||
-          text.includes("upper");
-
-        if (
-          !isUpper
-        ) {
-
-          return module;
-        }
-
-        const isHoodCabinet =
-          text.includes(
-            "okap"
-          );
-
-        return {
-          ...module,
-
-          depth_mm:
-            isHoodCabinet
-              ? Math.min(
-                  Number(
-                    module?.depth_mm ||
-                    350
-                  ),
-                  400
-                )
-              : 350,
-
-          notes:
-            `${module?.notes || ""} Górna szafka: standardowa głębokość 350 mm; utrzymaj wspólną linię frontów z sąsiednimi górnymi szafkami.`.trim(),
-        };
-      }
-    );
-
-  design.modules =
-    normalizedModules as any;
+  design.modules = modules;
 
   design.technical_notes =
     [
@@ -1222,10 +1173,11 @@ export async function POST(
           false,
       });
 
-    const correctedDesign =
-      isCorrection
-        ? design
-        : validation.correctedDesign;
+    const reviewedDesign = isCorrection ? design : validation.correctedDesign;
+    const correctedDesign = {
+      ...reviewedDesign,
+      modules: alignUpperCabinets(reviewedDesign.modules),
+    };
 
     const furniturePlan =
       furniturePlanner({
