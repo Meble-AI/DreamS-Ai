@@ -3,7 +3,7 @@
 import Image from "next/image";
 import KitchenBrief from "@/components/KitchenBrief";
 import ProjectAddons from "@/components/ProjectAddons";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
@@ -77,6 +77,11 @@ export default function Home() {
 
   const [orderMessage, setOrderMessage] =
     useState("");
+
+  const [orderSending, setOrderSending] = useState(false);
+  const [orderError, setOrderError] = useState("");
+  const [orderSent, setOrderSent] = useState(false);
+  const orderLock = useRef(false);
 
   const [showProfilePanel, setShowProfilePanel] =
     useState(false);
@@ -1380,6 +1385,8 @@ try {
   }
 
   function orderProject() {
+    setOrderError("");
+    setOrderSent(false);
 
     const latestImage =
       getLatestGeneratedImage();
@@ -1400,37 +1407,35 @@ try {
     );
   }
 
-  function sendOrderRequest() {
-
-    const subject =
-      encodeURIComponent(
-        `Zapytanie o realizację projektu ${projectId || ""}`
-      );
-
-    const body =
-      encodeURIComponent(
-        [
-          "Dzień dobry,",
-          "",
-          "Chcę zamówić realizację projektu przygotowanego w Projektuj AI.",
-          "",
-          `ID projektu: ${projectId || "brak"}`,
-          `Imię: ${name || "nie podano"}`,
-          `Telefon: ${phone || "nie podano"}`,
-          `Miejscowość: ${city || "nie podano"}`,
-          `E-mail: ${email || "nie podano"}`,
-          "",
-          "Dodatkowe uwagi:",
-          orderMessage || "brak",
-        ].join("\n")
-      );
-
-    window.location.href =
-      `mailto:kontakt@dreamsai.pl?subject=${subject}&body=${body}`;
-
-    setShowOrderPanel(
-      false
-    );
+  async function sendOrderRequest() {
+    if (orderLock.current || orderSent) return;
+    if (!name.trim()) {
+      setOrderError("Podaj imię i nazwisko.");
+      return;
+    }
+    orderLock.current = true;
+    setOrderSending(true);
+    setOrderError("");
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error("Zaloguj się ponownie, aby wysłać zapytanie.");
+      const id = projectId || await saveProject(chat, projectMemory, getLatestGeneratedImage() || undefined, "Zapisany");
+      if (!id) throw new Error("Najpierw zapisz projekt z wizualizacją.");
+      const response = await fetch("/api/project-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({ projectId: id, name, phone, city, notes: orderMessage }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result?.ok) throw new Error(result?.error || "Nie udało się wysłać zapytania.");
+      setOrderSent(true);
+      setOrderMessage("");
+    } catch (cause) {
+      setOrderError(cause instanceof Error ? cause.message : "Nie udało się wysłać zapytania.");
+    } finally {
+      setOrderSending(false);
+      orderLock.current = false;
+    }
   }
 
   function downloadImage(
@@ -7718,6 +7723,7 @@ try {
                     event.target.value
                   )
                 }
+                maxLength={120}
                 placeholder="Imię i nazwisko"
                 className="
                   rounded-2xl
@@ -7740,6 +7746,7 @@ try {
                     event.target.value
                   )
                 }
+                maxLength={40}
                 placeholder="Numer telefonu"
                 className="
                   rounded-2xl
@@ -7762,6 +7769,7 @@ try {
                     event.target.value
                   )
                 }
+                maxLength={100}
                 placeholder="Miejscowość"
                 className="
                   rounded-2xl
@@ -7802,6 +7810,7 @@ try {
                   event.target.value
                 )
               }
+              maxLength={3000}
               placeholder="Dodatkowe uwagi do realizacji..."
               className="
                 mt-4
@@ -7818,11 +7827,29 @@ try {
               "
             />
 
+            {orderError && (
+              <div role="alert" className="mt-4 text-sm text-red-300">
+                <p>{orderError}</p>
+                <a className="mt-2 inline-block underline" href={
+                  `mailto:kontakt@dreamsai.pl?subject=${encodeURIComponent("Zapytanie o realizację projektu DreamS AI")}&body=${encodeURIComponent([
+                    `ID projektu: ${projectId || "nie zapisano"}`,
+                    `Klient: ${name}`,
+                    `E-mail: ${email}`,
+                    `Telefon: ${phone}`,
+                    `Miejscowość: ${city}`,
+                    "",
+                    orderMessage,
+                  ].join("\n"))}`
+                }>Otwórz wiadomość w swojej poczcie</a>
+              </div>
+            )}
+            {orderSent && <p role="status" className="mt-4 text-sm text-emerald-300">Zapytanie wysłane do DreamS Meble.</p>}
             <button
               type="button"
               onClick={
                 sendOrderRequest
               }
+              disabled={orderSending || orderSent}
               className="
                 mt-5
                 w-full
@@ -7838,7 +7865,7 @@ try {
                 hover:brightness-110
               "
             >
-              Wyślij zapytanie
+              {orderSent ? "Wysłano zapytanie" : orderSending ? "Wysyłanie…" : "Wyślij zapytanie"}
             </button>
 
           </div>
