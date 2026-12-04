@@ -1,3 +1,4 @@
+import { verticalCabinetAxes } from "@/lib/ai/upperCabinetAlignment";
 import OpenAI from "openai";
 
 import {
@@ -460,6 +461,8 @@ ${kitchenKnowledge}
 
 Nie generujesz obrazu.
 Tworzysz technicznie spójny model projektu, który później zostanie sprawdzony przez walidator i przekazany do renderera.
+
+${verticalCabinetAxes}
 
 Nie wolno:
 - dublować AGD,

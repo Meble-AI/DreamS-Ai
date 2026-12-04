@@ -12,6 +12,13 @@ GEOMETRIA WISZĄCEJ ZABUDOWY:
 - Przy układzie L lub U zachowaj osobną linię frontów dla każdej ściany. Narożnik rozwiązuj blendą albo szafką narożną; unikaj kolizji frontów.
 `.trim();
 
+export const verticalCabinetAxes = `
+WSPÓLNE OSIE ZABUDOWY:
+- Rozplanuj osobno każdą ścianę. Rozpocznij od okien, narożników, słupków, przyłączy i wymaganych szerokości AGD. W części, w której szafki wiszące znajdują się nad dolnymi, zaplanuj wspólne osie podziału korpusów. Przykład: sekcja 800 / 600 / 800 mm w obu rzędach, a płyta i okap w osi środkowego modułu.
+- Jeśli jedna szafka wisząca obejmuje dwa dolne moduły, uwzględnij ich wspólną oś, gdy pozwala na to prawidłowy podział drzwi. Zapisz ważne pary i osie w uwagach modułów, podając, które krawędzie lub środki mają być wyrównane.
+- Priorytetem są wymiary, otwieranie frontów, przyłącza i brak kolizji. Każdy celowy rozjazd, np. przy zmywarce 450 mm, oknie lub narożniku, opisz w uwagach. Nie dodawaj fikcyjnych szczelin, żeby wymusić symetrię.
+`.trim();
+
 export function isUpperCabinet(module: KitchenModule) {
   if (module.category === "wiszaca") return true;
   return module.category === "narozna" &&
@@ -37,6 +44,7 @@ export async function inspectCabinetRender(
   moduleLayout: string,
   reviewUpperAlignment: boolean,
   reviewFronts: boolean,
+  reviewVerticalAxes: boolean,
 ) {
   const result = await openai.chat.completions.create({
     model: "gpt-4.1",
@@ -45,9 +53,10 @@ export async function inspectCabinetRender(
     messages: [
       {
         role: "system",
-        content: `Zwróć JSON {"obvious_step":boolean,"wrong_front_count":boolean}.
+        content: `Zwróć JSON {"obvious_step":boolean,"wrong_front_count":boolean,"misaligned_axes":boolean}.
 ${reviewUpperAlignment ? "Obvious_step ustaw na true tylko wtedy, gdy jedna zwykła szafka wisząca wyraźnie wystaje lub jest cofnięta względem sąsiadek na tej samej ścianie. Wyłącz perspektywę, narożniki, uchwyty, okap samodzielny i słupki." : "Obvious_step ustaw na false."}
 ${reviewFronts ? "Wrong_front_count ustaw na true tylko przy oczywistej niezgodności liczby drzwi uchylnych z danymi modułu, który da się jednoznacznie przyporządkować do widocznej szafki. Dwa fronty mają pionową szczelinę pośrodku korpusu. Pomiń szuflady, AGD, klapy, wnęki i narożniki. Nie zgaduj szerokości w milimetrach z perspektywy." : "Wrong_front_count ustaw na false."}
+${reviewVerticalAxes ? "Misaligned_axes ustaw na true tylko gdy na tej samej ścianie wyraźnie rozjeżdżają się pionowe krawędzie górnych i dolnych modułów, które według uwag mają mieć wspólną oś. Porównuj wskazane granice korpusów, nie każdą szczelinę skrzydeł. Uwzględnij zbiegi perspektywy, różną głębokość obu rzędów, przesłonięcie dołu przez wyspę i celowe wyjątki." : "Misaligned_axes ustaw na false."}
 Jeśli widok jest nieczytelny lub nie da się dopasować modułu, użyj false.`,
       },
       {
@@ -64,5 +73,6 @@ Jeśli widok jest nieczytelny lub nie da się dopasować modułu, użyj false.`,
   return [
     reviewUpperAlignment && inspection.obvious_step === true && "uskok sąsiadujących górnych frontów",
     reviewFronts && inspection.wrong_front_count === true && "liczba drzwi uchylnych niezgodna z danymi modułu",
+    reviewVerticalAxes && inspection.misaligned_axes === true && "rozjechane zaplanowane osie podziału korpusów góra–dół",
   ].filter(Boolean).join(" oraz ");
 }

@@ -1,5 +1,5 @@
 import { cabinetFrontLayout, moduleFrontCount } from "@/lib/cabinet-fronts";
-import { inspectCabinetRender, isUpperCabinet, upperCabinetAlignment } from "@/lib/ai/upperCabinetAlignment";
+import { inspectCabinetRender, isUpperCabinet, upperCabinetAlignment, verticalCabinetAxes } from "@/lib/ai/upperCabinetAlignment";
 import { kitchenImageModel } from "@/lib/ai/imageModel";
 import OpenAI, {
   toFile,
@@ -736,9 +736,13 @@ export async function renderKitchen({
           });
 
   const moduleLayout = buildModulesDescription(design);
-  const geometryRules = `${upperCabinetAlignment}\n\n${cabinetFrontLayout}`;
+  const geometryRules = `${upperCabinetAlignment}\n\n${cabinetFrontLayout}\n\n${verticalCabinetAxes}`;
   const prompt = `${basePrompt}\n\n${geometryRules}${
-    shouldEdit ? `\n\nPODZIAŁ FRONTÓW W ZAPLANOWANYCH MODUŁACH:\n${moduleLayout}` : ""
+    shouldEdit
+      ? `\n\nPODZIAŁ FRONTÓW W ZAPLANOWANYCH MODUŁACH:\n${moduleLayout}`
+      : shouldUseRoomPhoto
+        ? ""
+        : "\n\nUjęcie główne: pokaż najbardziej reprezentacyjną ścianę prawie na wprost. Przy wyspie ustaw kamerę tak, by wyspa nie przesłaniała kluczowych podziałów dolnych frontów. W układzie L lub U zachowaj czytelny narożnik i widoczny powrót zabudowy."
   }`;
   const upperCount = design.modules.filter(isUpperCabinet)
     .reduce((count, module) => count + (module.quantity || 1), 0);
@@ -746,10 +750,17 @@ export async function renderKitchen({
   const reviewUpperAlignment = upperCount >= 2;
   const reviewFronts = design.modules.some((module) => moduleFrontCount(module) !== null);
 
+  const lowerWalls = new Set(design.modules.filter(
+    (module) => module.category === "dolna" && module.wall,
+  ).map((module) => module.wall));
+  const reviewVerticalAxes = design.modules.some(
+    (module) => isUpperCabinet(module) && lowerWalls.has(module.wall),
+  );
+
   async function prepareImage(png: string) {
     // Check what the image actually shows before returning it or consuming a credit.
-    if (reviewUpperAlignment || reviewFronts) {
-      const problem = await inspectCabinetRender(openai, png, moduleLayout, reviewUpperAlignment, reviewFronts);
+    if (reviewUpperAlignment || reviewFronts || reviewVerticalAxes) {
+      const problem = await inspectCabinetRender(openai, png, moduleLayout, reviewUpperAlignment, reviewFronts, reviewVerticalAxes);
       if (!problem) return addOptionalLogo(png, addLogo);
 
       const file = await toFile(Buffer.from(png, "base64"), "kitchen-render.png", { type: "image/png" });
@@ -761,7 +772,7 @@ export async function renderKitchen({
         prompt: `Popraw tylko wykryty błąd: ${problem}. Zachowaj kadr, architekturę, AGD, materiały i pozostałe zmiany klienta.\n\n${geometryRules}\n\nDANE MODUŁÓW:\n${moduleLayout}`,
       }, { timeout: 95000, maxRetries: 0 });
       const revised = edited.data?.[0]?.b64_json;
-      if (!revised || await inspectCabinetRender(openai, revised, moduleLayout, reviewUpperAlignment, reviewFronts)) return null;
+      if (!revised || await inspectCabinetRender(openai, revised, moduleLayout, reviewUpperAlignment, reviewFronts, reviewVerticalAxes)) return null;
       png = revised;
     }
 
