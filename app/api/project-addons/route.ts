@@ -77,9 +77,8 @@ export async function POST(request: Request) {
       }
     }
 
-    function receiptFor(product: Addon) {
-      return receipts.data.find((intent) => addonPaid(intent, user.id, projectId, product));
-    }
+    const receiptFor = (product: Addon) =>
+      receipts.data.find((intent) => addonPaid(intent, user.id, projectId, product));
 
     const estimateReceipt = receiptFor("estimate");
     const workshopReceipt = receiptFor("workshop");
