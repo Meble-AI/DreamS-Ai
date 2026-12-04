@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { hingedFrontCount } from "@/lib/cabinet-fronts";
 import { pricing } from "@/lib/pricing";
 import type { KitchenDesign, KitchenModule } from "@/lib/ai/designKitchen";
 
@@ -104,7 +105,7 @@ export async function kitchenWorkbook(cabinets: Module[], design: KitchenDesign,
     cabinets.forEach(({ width_mm: w, height_mm: h, depth_mm: d, quantity: q, category }, index) => {
       const cabinet = String(index + 1);
       const wall = category === "wiszaca";
-      const doorCount = w > 600 ? 2 : 1;
+      const doorCount = hingedFrontCount(w);
       const hingeCount = h > 900 ? 3 : 2;
       const insideW = w - 2 * thickness;
       const carcass = materials?.carcass || "Płyta korpusowa";

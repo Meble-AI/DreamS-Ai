@@ -31,7 +31,13 @@ export function alignUpperCabinets(modules: KitchenModule[]) {
   });
 }
 
-export async function inspectUpperCabinets(openai: OpenAI, png: string) {
+export async function inspectCabinetRender(
+  openai: OpenAI,
+  png: string,
+  moduleLayout: string,
+  reviewUpperAlignment: boolean,
+  reviewFronts: boolean,
+) {
   const result = await openai.chat.completions.create({
     model: "gpt-4.1",
     response_format: { type: "json_object" },
@@ -39,11 +45,14 @@ export async function inspectUpperCabinets(openai: OpenAI, png: string) {
     messages: [
       {
         role: "system",
-        content: 'Oceń wyłącznie geometrię widocznych wiszących szafek. Zwróć JSON {"obvious_step":true} tylko jeżeli na tej samej ścianie jedna zwykła szafka wisząca w ciągu wyraźnie wystaje przed fronty sąsiadek lub jest względem nich cofnięta. Przejście między ścianami, perspektywa, grubość uchwytów, odrębny okap i słupki nie są błędami. Jeśli nie widać wystarczająco dużo lub masz wątpliwości, zwróć {"obvious_step":false}.',
+        content: `Zwróć JSON {"obvious_step":boolean,"wrong_front_count":boolean}.
+${reviewUpperAlignment ? "Obvious_step ustaw na true tylko wtedy, gdy jedna zwykła szafka wisząca wyraźnie wystaje lub jest cofnięta względem sąsiadek na tej samej ścianie. Wyłącz perspektywę, narożniki, uchwyty, okap samodzielny i słupki." : "Obvious_step ustaw na false."}
+${reviewFronts ? "Wrong_front_count ustaw na true tylko przy oczywistej niezgodności liczby drzwi uchylnych z danymi modułu, który da się jednoznacznie przyporządkować do widocznej szafki. Dwa fronty mają pionową szczelinę pośrodku korpusu. Pomiń szuflady, AGD, klapy, wnęki i narożniki. Nie zgaduj szerokości w milimetrach z perspektywy." : "Wrong_front_count ustaw na false."}
+Jeśli widok jest nieczytelny lub nie da się dopasować modułu, użyj false.`,
       },
       {
         role: "user",
-        content: [{
+        content: [{ type: "text", text: moduleLayout }, {
           type: "image_url",
           image_url: { url: `data:image/png;base64,${png}`, detail: "high" },
         }],
@@ -51,5 +60,9 @@ export async function inspectUpperCabinets(openai: OpenAI, png: string) {
     ],
   }, { timeout: 15000, maxRetries: 0 });
 
-  return JSON.parse(result.choices[0]?.message.content || "{}").obvious_step === true;
+  const inspection = JSON.parse(result.choices[0]?.message.content || "{}");
+  return [
+    reviewUpperAlignment && inspection.obvious_step === true && "uskok sąsiadujących górnych frontów",
+    reviewFronts && inspection.wrong_front_count === true && "liczba drzwi uchylnych niezgodna z danymi modułu",
+  ].filter(Boolean).join(" oraz ");
 }

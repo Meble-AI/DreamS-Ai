@@ -1,4 +1,5 @@
-import { inspectUpperCabinets, isUpperCabinet, upperCabinetAlignment } from "@/lib/ai/upperCabinetAlignment";
+import { cabinetFrontLayout, moduleFrontCount } from "@/lib/cabinet-fronts";
+import { inspectCabinetRender, isUpperCabinet, upperCabinetAlignment } from "@/lib/ai/upperCabinetAlignment";
 import { kitchenImageModel } from "@/lib/ai/imageModel";
 import OpenAI, {
   toFile,
@@ -140,19 +141,21 @@ function buildModulesDescription(
         index
       ) => {
 
+        const frontCount = moduleFrontCount(module);
         return [
           `${index + 1}. ${module.name}`,
           `kategoria: ${module.category}`,
           `szerokość: ${module.width_mm ?? "nieustalona"} mm`,
+          frontCount === 1 ? "1 front uchylny bez podziału"
+            : frontCount === 2 ? "2 równe fronty uchylne, widoczna szczelina pionowa pośrodku"
+              : "",
           `wysokość: ${module.height_mm ?? "nieustalona"} mm`,
           `głębokość: ${module.depth_mm ?? "nieustalona"} mm`,
           `ilość: ${module.quantity || 1}`,
           `ściana: ${module.wall || "nieustalona"}`,
           `funkcja: ${module.function || "brak opisu"}`,
           `uwagi: ${module.notes || "brak"}`,
-        ].join(
-          ", "
-        );
+        ].filter(Boolean).join(", ");
       }
     )
     .join(
@@ -732,23 +735,33 @@ export async function renderKitchen({
             memory,
           });
 
-  const prompt = `${basePrompt}\n\n${upperCabinetAlignment}`;
+  const moduleLayout = buildModulesDescription(design);
+  const geometryRules = `${upperCabinetAlignment}\n\n${cabinetFrontLayout}`;
+  const prompt = `${basePrompt}\n\n${geometryRules}${
+    shouldEdit ? `\n\nPODZIAŁ FRONTÓW W ZAPLANOWANYCH MODUŁACH:\n${moduleLayout}` : ""
+  }`;
   const upperCount = design.modules.filter(isUpperCabinet)
     .reduce((count, module) => count + (module.quantity || 1), 0);
 
+  const reviewUpperAlignment = upperCount >= 2;
+  const reviewFronts = design.modules.some((module) => moduleFrontCount(module) !== null);
+
   async function prepareImage(png: string) {
     // Check what the image actually shows before returning it or consuming a credit.
-    if (upperCount >= 2 && await inspectUpperCabinets(openai, png)) {
+    if (reviewUpperAlignment || reviewFronts) {
+      const problem = await inspectCabinetRender(openai, png, moduleLayout, reviewUpperAlignment, reviewFronts);
+      if (!problem) return addOptionalLogo(png, addLogo);
+
       const file = await toFile(Buffer.from(png, "base64"), "kitchen-render.png", { type: "image/png" });
       const edited = await openai.images.edit({
         model: kitchenImageModel,
         image: file,
         size: "1024x1536",
         quality: "high",
-        prompt: `Wyrównaj wyłącznie płaszczyznę frontów sąsiadujących górnych szafek w tym samym ciągu. Zachowaj kadr, architekturę, AGD, materiały oraz pozostałą zabudowę.\n\n${upperCabinetAlignment}`,
+        prompt: `Popraw tylko wykryty błąd: ${problem}. Zachowaj kadr, architekturę, AGD, materiały i pozostałe zmiany klienta.\n\n${geometryRules}\n\nDANE MODUŁÓW:\n${moduleLayout}`,
       }, { timeout: 95000, maxRetries: 0 });
       const revised = edited.data?.[0]?.b64_json;
-      if (!revised || await inspectUpperCabinets(openai, revised)) return null;
+      if (!revised || await inspectCabinetRender(openai, revised, moduleLayout, reviewUpperAlignment, reviewFronts)) return null;
       png = revised;
     }
 
