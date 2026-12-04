@@ -1,3 +1,4 @@
+import { inspectUpperCabinets, isUpperCabinet, upperCabinetAlignment } from "@/lib/ai/upperCabinetAlignment";
 import { kitchenImageModel } from "@/lib/ai/imageModel";
 import OpenAI, {
   toFile,
@@ -418,7 +419,6 @@ LOGIKA SZAFEK GÓRNYCH — BEZWZGLĘDNA:
 - narożnik rozwiązuj poprawnie stolarsko: szafka narożna o spójnej głębokości ALBO zakończenie ciągu blendą/dystansem
 - fronty w narożniku nie mogą kolidować przy otwieraniu
 - jeżeli narożnik jest niepewny, lepiej zakończyć ciąg blendą niż tworzyć nielogiczną bryłę
-- wyjątek dla okapu może mieć lokalną różnicę konstrukcyjną, ale nie może wyglądać jak przypadkowy głęboki słupek wiszący
 
 KONTROLA AGD PRZED ZWROTEM OBRAZU:
 - lodówka = dokładnie 1
@@ -713,7 +713,7 @@ export async function renderKitchen({
           )
         );
 
-  const prompt =
+  const basePrompt =
     shouldEdit
       ? buildEditPrompt({
           design,
@@ -731,6 +731,29 @@ export async function renderKitchen({
             validation,
             memory,
           });
+
+  const prompt = `${basePrompt}\n\n${upperCabinetAlignment}`;
+  const upperCount = design.modules.filter(isUpperCabinet)
+    .reduce((count, module) => count + (module.quantity || 1), 0);
+
+  async function prepareImage(png: string) {
+    // Check what the image actually shows before returning it or consuming a credit.
+    if (upperCount >= 2 && await inspectUpperCabinets(openai, png)) {
+      const file = await toFile(Buffer.from(png, "base64"), "kitchen-render.png", { type: "image/png" });
+      const edited = await openai.images.edit({
+        model: kitchenImageModel,
+        image: file,
+        size: "1024x1536",
+        quality: "high",
+        prompt: `Wyrównaj wyłącznie płaszczyznę frontów sąsiadujących górnych szafek w tym samym ciągu. Zachowaj kadr, architekturę, AGD, materiały oraz pozostałą zabudowę.\n\n${upperCabinetAlignment}`,
+      }, { timeout: 95000, maxRetries: 0 });
+      const revised = edited.data?.[0]?.b64_json;
+      if (!revised || await inspectUpperCabinets(openai, revised)) return null;
+      png = revised;
+    }
+
+    return addOptionalLogo(png, addLogo);
+  }
 
   const generatedImages:
     string[] = [];
@@ -819,12 +842,8 @@ Różnicuj wyłącznie rozwiązanie zabudowy kuchennej zgodnie z projektem.`,
             ?.b64_json;
 
         if (rawImage) {
-          generatedImages.push(
-            await addOptionalLogo(
-              rawImage,
-              addLogo
-            )
-          );
+          const acceptedImage = await prepareImage(rawImage);
+          if (acceptedImage) generatedImages.push(acceptedImage);
         }
       }
 
@@ -896,12 +915,8 @@ Różnicuj wyłącznie rozwiązanie zabudowy kuchennej zgodnie z projektem.`,
 
       if (rawImage) {
 
-        generatedImages.push(
-          await addOptionalLogo(
-            rawImage,
-            addLogo
-          )
-        );
+        const acceptedImage = await prepareImage(rawImage);
+          if (acceptedImage) generatedImages.push(acceptedImage);
       }
 
     } else {
@@ -977,10 +992,7 @@ ZASADY SPÓJNOŚCI:
                 return null;
               }
 
-              return await addOptionalLogo(
-                rawImage,
-                addLogo
-              );
+              return prepareImage(rawImage);
             }
           )
         );
