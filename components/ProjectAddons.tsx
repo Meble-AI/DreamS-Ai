@@ -107,7 +107,7 @@ function ProjectAddonOptions({ projectId }: { projectId: string }) {
               <p className="mt-2 text-sm leading-6 text-gray-300">
                 {addon === "estimate"
                   ? "Orientacyjny koszt, rozpiska szafek i szacunkowe zużycie materiałów. Plik Excel."
-                  : "Formatki z wymiarami, informacją o okleinie i listą okuć dla standardowych szafek. Plik Excel."}
+                  : "Formatki, okleina, lista okuć i orientacyjny układ elementów na płytach dla standardowych szafek. Plik Excel."}
               </p>
               {status && !available && (
                 <p className="mt-3 text-sm text-amber-200">
