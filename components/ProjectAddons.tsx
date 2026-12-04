@@ -6,7 +6,7 @@ import { cutSettingLimits, sheetSettings, validCutSettings, type CutSettings } f
 import { addonPrice, type Addon, projectAddons } from "@/lib/project-addons";
 import { supabase } from "@/lib/supabase";
 
-type Status = { paid: Record<Addon, boolean>; available: Record<Addon, boolean>; bundleAvailable?: boolean };
+type Status = { paid: Record<Addon, boolean>; available: Record<Addon, boolean>; bundleAvailable?: boolean; pointsEnabled: boolean; current: Record<Addon, boolean>; currentAvailable: Record<Addon, boolean> };
 
 async function requestAddon(projectId: string, action: string, sessionId: string | null, addon?: Addon, signal?: AbortSignal, cutSettings?: CutSettings) {
   const { data: { session } } = await supabase.auth.getSession();
@@ -40,6 +40,7 @@ function ProjectAddonOptions({ projectId }: { projectId: string }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<Addon | "bundle" | null>(null);
   const [checkCount, setCheckCount] = useState(0);
+  const [remainingPoints, setRemainingPoints] = useState<number | null>(null);
   const lock = useRef(false);
   const [trim, setTrim] = useState(String(sheetSettings.trim));
   const [kerf, setKerf] = useState(String(sheetSettings.kerf));
@@ -54,6 +55,28 @@ function ProjectAddonOptions({ projectId }: { projectId: string }) {
       .catch((cause) => { if (!controller.signal.aborted) setError(cause.message); });
     return () => controller.abort();
   }, [projectId, sessionId, checkCount]);
+
+  async function unlockWithPoints(addon: Addon) {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(addon);
+    setError("");
+    try {
+      const response = await requestAddon(projectId, "unlock", sessionId, addon);
+      const result = await response.json();
+      if (typeof result.credits === "number") {
+        setRemainingPoints(result.credits);
+        window.dispatchEvent(new Event("dreams-points-changed"));
+      }
+      const refreshed = await requestAddon(projectId, "status", sessionId);
+      setStatus(await refreshed.json());
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Spróbuj ponownie.");
+    } finally {
+      lock.current = false;
+      setBusy(null);
+    }
+  }
 
   async function handleAddon(addon: Addon, bundle = false) {
     if (!status || lock.current || (addon === "workshop" && status.paid.workshop && !cutSettingsValid)) return;
@@ -87,7 +110,12 @@ function ProjectAddonOptions({ projectId }: { projectId: string }) {
   return (
     <section id="dodatki" className="my-6 scroll-mt-24 rounded-3xl border border-[#d8aa4c]/25 bg-[#111217] p-5 sm:p-7">
       <h2 className="text-xl font-bold text-white">Dodatki do tej kuchni</h2>
-      <p className="mt-2 text-sm text-gray-300">Punkty służą do generowania wizualizacji. Kosztorys i pakiet do samodzielnego montażu odblokowujesz osobno dla tego projektu.</p>
+      {status && <p className="mt-2 text-sm text-gray-300">
+        {status.pointsEnabled
+          ? "Wizualizacja, kosztorys i pakiet DIY korzystają z jednego salda punktów. Odblokowanie dotyczy wersji projektu."
+          : "Punkty służą do generowania wizualizacji. Kosztorys i pakiet do samodzielnego montażu odblokowujesz osobno dla tego projektu."}
+      </p>}
+      {remainingPoints !== null && <p role="status" className="mt-2 text-sm text-[#f5ddb0]">Punkty po odblokowaniu: {remainingPoints}</p>}
       {paymentResult === "success" && (
         <p role="status" className="mt-3 text-sm text-[#f5ddb0]">
           Po potwierdzeniu płatności dokument jest dostępny do pobrania. Jeśli przycisk jeszcze się nie zmienił, sprawdź status.
@@ -106,7 +134,9 @@ function ProjectAddonOptions({ projectId }: { projectId: string }) {
         {(["estimate", "workshop"] as const).map((addon) => {
           const paid = status?.paid[addon];
           const available = status?.available[addon];
-          const needsEstimate = addon === "workshop" && !paid && !status?.paid.estimate;
+          const points = status?.pointsEnabled;
+          const needsEstimate = addon === "workshop" && (points ? !status?.current.estimate : !status?.paid.estimate);
+          const showPoints = points && !status?.current[addon] && status?.currentAvailable[addon];
           return (
             <article key={addon} className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
               <h3 className="font-bold">{projectAddons[addon].name}</h3>
@@ -121,7 +151,7 @@ function ProjectAddonOptions({ projectId }: { projectId: string }) {
                     : "Ten projekt obejmuje zabudowę wymagającą indywidualnej dokumentacji. Skontaktuj się z DreamS Meble."}
                 </p>
               )}
-              {available && needsEstimate && <p className="mt-3 text-sm text-gray-400">Dostępny po zakupie kosztorysu.</p>}
+              {available && needsEstimate && <p className="mt-3 text-sm text-gray-400">Dostępny po odblokowaniu kosztorysu{points ? " dla tej wersji" : ""}.</p>}
               {addon === "workshop" && paid && available && (
                 <fieldset className="mt-4 grid grid-cols-2 gap-3">
                   <legend className="mb-2 text-sm text-gray-300">Płyta {sheetSettings.width} × {sheetSettings.length} mm</legend>
@@ -138,11 +168,20 @@ function ProjectAddonOptions({ projectId }: { projectId: string }) {
                   {!cutSettingsValid && <p className="col-span-2 text-sm text-amber-200">Brzegowanie 0–50 mm, rzaz powyżej 0 do 10 mm.</p>}
                 </fieldset>
               )}
-              <button type="button" onClick={() => void handleAddon(addon)}
-                disabled={!available || busy !== null || needsEstimate || (addon === "workshop" && paid && !cutSettingsValid)}
-                className="mt-4 w-full rounded-xl bg-[#f0c56e] px-4 py-3 font-bold text-[#101014] disabled:opacity-45">
-                {busy === addon ? "Chwilę…" : paid ? "Pobierz Excel" : `Odblokuj za ${addonPrice(addon)}`}
-              </button>
+              {(!points || paid) && (
+                <button type="button" onClick={() => void handleAddon(addon)}
+                  disabled={!available || busy !== null || (!paid && needsEstimate) || (addon === "workshop" && paid && !cutSettingsValid)}
+                  className="mt-4 w-full rounded-xl bg-[#f0c56e] px-4 py-3 font-bold text-[#101014] disabled:opacity-45">
+                  {busy === addon ? "Chwilę…" : paid ? (points && !status?.current[addon] ? "Pobierz poprzednią wersję" : "Pobierz Excel") : `Odblokuj za ${addonPrice(addon)}`}
+                </button>
+              )}
+              {showPoints && (
+                <button type="button" onClick={() => void unlockWithPoints(addon)}
+                  disabled={busy !== null || needsEstimate}
+                  className="mt-4 w-full rounded-xl bg-[#f0c56e] px-4 py-3 font-bold text-[#101014] disabled:opacity-45">
+                  {busy === addon ? "Chwilę…" : `Odblokuj aktualną wersję za ${projectAddons[addon].points} pkt`}
+                </button>
+              )}
               {addon === "workshop" && paid && available && (
                 status?.bundleAvailable ? (
                   <button type="button" onClick={() => void handleAddon("workshop", true)}
