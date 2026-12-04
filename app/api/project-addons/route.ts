@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import type Stripe from "stripe";
 import type { KitchenDesign } from "@/lib/ai/designKitchen";
+import { validCutSettings, sheetSettings } from "@/lib/board-cut-plan";
 import { getServerClients } from "@/lib/checkout-server";
 import { cabinetSchedule, kitchenWorkbook, workshopSupported } from "@/lib/kitchen-documents";
 import { type Addon, projectAddons } from "@/lib/project-addons";
@@ -35,6 +36,14 @@ export async function POST(request: Request) {
       (action !== "status" && (!addon || !["buy", "download"].includes(action)))) {
     return error("Nieprawidłowe dane projektu.", 400);
   }
+
+  const cutSettings = body?.cutSettings;
+  if (action === "download" && addon === "workshop" && cutSettings !== undefined && !validCutSettings(cutSettings)) {
+    return error("Podaj poprawny rzaz i brzegowanie w milimetrach.", 400);
+  }
+  const settings = validCutSettings(cutSettings)
+    ? { ...sheetSettings, trim: cutSettings.trim, kerf: cutSettings.kerf }
+    : sheetSettings;
 
   try {
     const { stripe, supabaseUrl, supabaseAnonKey } = getServerClients();
@@ -104,7 +113,7 @@ export async function POST(request: Request) {
       if (!paid[addon]) return error("Najpierw opłać ten dodatek do projektu.", 403);
       const purchased = addon === "workshop" ? workshopDesign : estimateDesign;
       if (!purchased) return error("Brakuje zapisanej wersji zakupionej dokumentacji. Skontaktuj się z DreamS Meble.", 409);
-      const file = await kitchenWorkbook(cabinetSchedule(purchased), purchased, addon === "workshop");
+      const file = await kitchenWorkbook(cabinetSchedule(purchased), purchased, addon === "workshop", settings);
       return new Response(new Uint8Array(file), { headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "Content-Disposition": `attachment; filename="DreamS-${addon === "estimate" ? "kosztorys" : "formatki-i-okucia"}.xlsx"`,
