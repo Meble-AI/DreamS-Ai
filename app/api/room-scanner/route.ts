@@ -1,5 +1,6 @@
-export const maxDuration = 60;
+export const maxDuration = 300;
 
+import { kitchenImageModel } from "@/lib/ai/imageModel";
 import OpenAI from "openai";
 
 function getOpenAI() {
@@ -573,7 +574,7 @@ STYL:
 
     const imageResponse =
       await openai.images.generate({
-        model: "gpt-image-1",
+        model: kitchenImageModel,
         size: "1536x1024",
         prompt: imagePrompt,
       });

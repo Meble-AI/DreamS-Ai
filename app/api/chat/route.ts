@@ -1,6 +1,7 @@
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
+import { kitchenImageModel } from "@/lib/ai/imageModel";
 import OpenAI from "openai";
 
 import {
@@ -839,7 +840,7 @@ ZASADY:
     const result =
       await openai.images.generate({
         model:
-          "gpt-image-1",
+          kitchenImageModel,
 
         prompt,
 
@@ -1278,10 +1279,7 @@ export async function POST(
 
         correctionRequest,
 
-        imageCount:
-          isCorrection
-            ? 1
-            : 3,
+        imageCount: 1,
 
         addLogo:
           true,
@@ -1297,7 +1295,7 @@ export async function POST(
             false,
 
           error:
-            "Nie udało się wygenerować wizualizacji. Spróbuj ponownie.",
+            "Nie udało się wygenerować wizualizacji. Punkty nie zostały pobrane. Spróbuj ponownie za chwilę.",
         },
         {
           status:
