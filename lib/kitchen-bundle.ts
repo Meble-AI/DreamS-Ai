@@ -1,6 +1,6 @@
 import JSZip from "jszip";
 import { jsPDF } from "jspdf";
-import { cabinetSchedule, kitchenWorkbook } from "@/lib/kitchen-documents";
+import { cabinetDocumentId, cabinetSchedule, kitchenWorkbook } from "@/lib/kitchen-documents";
 import { type KitchenDesign } from "@/lib/ai/designKitchen";
 import { type SheetSettings } from "@/lib/board-cut-plan";
 import { hingedFrontCount } from "@/lib/cabinet-fronts";
@@ -13,54 +13,70 @@ export function savedVisualization(value: unknown) {
   return match ? { extension: match[1] === "jpeg" ? "jpg" : match[1], bytes: Buffer.from(match[2], "base64") } : null;
 }
 
-function cabinetDrawing(cabinets: Cabinets) {
+function cabinetDrawing(cabinets: Cabinets, design: KitchenDesign) {
   const pdf = new jsPDF({ orientation: "landscape" });
-  const groups = new Map<string, { cabinet: Cabinets[number]; label: number }[]>();
+  const groups = new Map<string, { cabinet: Cabinets[number]; id: string }[]>();
   cabinets.forEach((cabinet, index) => {
-    const wall = cabinet.wall?.trim() || "?";
+    const wall = cabinet.wall?.trim() || "do ustalenia";
     const group = groups.get(wall) ?? [];
-    group.push({ cabinet, label: index + 1 });
+    group.push({ cabinet, id: cabinetDocumentId(cabinet.wall, index) });
     groups.set(wall, group);
   });
-  const ascii = (value: string) => value.replace(/ł/g, "l").replace(/Ł/g, "L").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^ -~]/g, "").slice(0, 60);
+  const ascii = (value: string) => value.replace(/ł/g, "l").replace(/Ł/g, "L").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^ -~]/g, "").slice(0, 65);
+  const title = ascii(design.project_name || "Projekt kuchni");
+  pdf.setProperties({ title: `DreamS AI - ${title}`, subject: "Rzut i elewacja korpusow" });
+  let page = 0;
   for (const [wall, group] of groups) {
-    if (wall !== groups.keys().next().value) pdf.addPage();
-    pdf.setFontSize(19);
-    pdf.text(`DreamS AI | Rzut i elewacja | Sciana ${ascii(wall)}`, 15, 17);
-    pdf.setFontSize(10);
-    pdf.text("Schemat szafek w kolejnosci zestawienia. Wymiary w mm.", 15, 25);
-    pdf.text("Projekt nie zawiera wspolrzednych montazowych. Przerwy, AGD i wysokosc montazu sprawdz na miejscu.", 15, 32);
-    const expanded = group.flatMap(({ cabinet, label }) =>
-      Array.from({ length: cabinet.quantity }, (_, index) => ({ cabinet, id: `${label}.${index + 1}` })));
-    const tiers = [expanded.filter(({ cabinet }) => cabinet.category === "wiszaca"),
-      expanded.filter(({ cabinet }) => cabinet.category !== "wiszaca")];
-    const perPage = 6;
-    const pages = Math.ceil(Math.max(...tiers.map((tier) => tier.length)) / perPage);
-    for (let page = 0; page < pages; page++) {
-      if (page > 0) {
-        pdf.addPage();
-        pdf.setFontSize(13);
-        pdf.text(`Sciana ${ascii(wall)} | ciag dalszy ${page + 1}/${pages}`, 15, 18);
-      }
-      for (const [tier, items] of tiers.entries()) {
-        const batch = items.slice(page * perPage, (page + 1) * perPage);
-        const scale = 0.045;
+    for (const upper of [false, true]) {
+      const row = group.filter(({ cabinet }) => (cabinet.category === "wiszaca") === upper)
+        .flatMap(({ cabinet, id }) => Array.from({ length: cabinet.quantity }, (_, index) =>
+          ({ cabinet, id, copy: index + 1 })));
+      for (let offset = 0; offset < row.length; offset += 5) {
+        const batch = row.slice(offset, offset + 5);
+        if (page++) pdf.addPage();
+        const total = batch.reduce((sum, { cabinet }) => sum + cabinet.width_mm, 0);
+        const scale = Math.min(0.055, 224 / total);
+        pdf.setFillColor(23, 38, 48);
+        pdf.rect(0, 0, 297, 32, "F");
+        pdf.setTextColor(255, 255, 255);
         pdf.setFontSize(10);
-        pdf.text(tier === 0 ? "Szafki wiszace" : "Szafki dolne", 15, tier === 0 ? 44 : 123);
-        for (const [column, { cabinet, id }] of batch.entries()) {
-          const x = 15 + column * 45;
-          const y = tier === 0 ? 95 : 175;
+        pdf.text("DREAMS AI  /  DOKUMENTACJA DIY", 16, 11);
+        pdf.setFontSize(18);
+        pdf.text(title, 16, 23);
+        pdf.setTextColor(23, 38, 48);
+        pdf.setFontSize(12);
+        pdf.text(`Sciana ${ascii(wall)}  |  Szafki ${upper ? "wiszace" : "dolne"}  |  Odcinek ${Math.floor(offset / 5) + 1}`, 16, 44);
+        pdf.setFontSize(9);
+        pdf.text("ELEWACJA KORPUSOW", 16, 55);
+        pdf.text("RZUT Z GORY", 16, 140);
+        pdf.setDrawColor(53, 78, 89);
+        pdf.setLineWidth(0.25);
+        let x = 26;
+        for (const { cabinet, id, copy } of batch) {
           const width = cabinet.width_mm * scale;
           const height = cabinet.height_mm * scale;
-          pdf.setDrawColor(53, 78, 89);
-          pdf.setFillColor(232, 240, 242);
-          pdf.rect(x, y - height, width, height, "FD");
-          if (hingedFrontCount(cabinet.width_mm) === 2) pdf.line(x + width / 2, y - height, x + width / 2, y);
-          pdf.setFontSize(8);
-          pdf.text(`#${id} | ${cabinet.width_mm} x ${cabinet.height_mm}`, x, y + 4);
-          pdf.rect(x, y + 8, width, cabinet.depth_mm * 0.026);
-          pdf.text(`Rzut: ${cabinet.width_mm} x ${cabinet.depth_mm}`, x, y + 29);
+          const depth = cabinet.depth_mm * scale;
+          pdf.setFillColor(234, 241, 243);
+          pdf.rect(x, 115 - height, width, height, "FD");
+          if (hingedFrontCount(cabinet.width_mm) === 2) pdf.line(x + width / 2, 115 - height, x + width / 2, 115);
+          pdf.rect(x, 145, width, depth, "FD");
+          pdf.setFontSize(width < 13 ? 6 : 8);
+          pdf.text(`${id}/${copy}`, x + width / 2, 111, { align: "center" });
+          pdf.text(String(cabinet.height_mm), x + width / 2, 114 - height, { align: "center" });
+          pdf.text(String(cabinet.depth_mm), x + width / 2, 142 + depth, { align: "center" });
+          pdf.line(x, 115, x, 125);
+          pdf.text(String(cabinet.width_mm), x + width / 2, 121, { align: "center" });
+          x += width;
         }
+        pdf.line(x, 115, x, 125);
+        pdf.line(26, 123, x, 123);
+        pdf.setFontSize(9);
+        pdf.text(`Suma szerokosci odcinka: ${total} mm`, 26, 131);
+        pdf.setDrawColor(175, 186, 190);
+        pdf.line(16, 185, 281, 185);
+        pdf.text("Wymiary w mm. ID szafki odpowiada zestawieniu w Excelu; liczba po ukosniku oznacza sztuke.", 16, 191);
+        pdf.text("Kolejnosc z zestawienia. Polozenie AGD, przerwy i wysokosci montazu wymagaja potwierdzenia na pomiarze.", 16, 197);
+        pdf.text(String(page), 281, 197, { align: "right" });
       }
     }
   }
@@ -74,7 +90,7 @@ export async function kitchenBundle(cabinets: Cabinets, design: KitchenDesign, s
     kitchenWorkbook(cabinets, design, true, settings),
   ]);
   zip.file(`01_Wizualizacja.${visualization.extension}`, visualization.bytes);
-  zip.file("02_Rzut_i_elewacja.pdf", cabinetDrawing(cabinets));
+  zip.file("02_Rzut_i_elewacja.pdf", cabinetDrawing(cabinets, design));
   zip.file("03_Kosztorys.xlsx", estimate);
   zip.file("04_Pakiet_DIY.xlsx", workshop);
   return zip.generateAsync({ type: "uint8array" });
