@@ -6,7 +6,7 @@ import { cutSettingLimits, sheetSettings, validCutSettings, type CutSettings } f
 import { addonPrice, type Addon, projectAddons } from "@/lib/project-addons";
 import { supabase } from "@/lib/supabase";
 
-type Status = { paid: Record<Addon, boolean>; available: Record<Addon, boolean> };
+type Status = { paid: Record<Addon, boolean>; available: Record<Addon, boolean>; bundleAvailable?: boolean };
 
 async function requestAddon(projectId: string, action: string, sessionId: string | null, addon?: Addon, signal?: AbortSignal, cutSettings?: CutSettings) {
   const { data: { session } } = await supabase.auth.getSession();
@@ -38,7 +38,7 @@ function ProjectAddonOptions({ projectId }: { projectId: string }) {
   const paymentResult = query.get("addon_payment");
   const [status, setStatus] = useState<Status | null>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState<Addon | null>(null);
+  const [busy, setBusy] = useState<Addon | "bundle" | null>(null);
   const [checkCount, setCheckCount] = useState(0);
   const lock = useRef(false);
   const [trim, setTrim] = useState(String(sheetSettings.trim));
@@ -55,10 +55,10 @@ function ProjectAddonOptions({ projectId }: { projectId: string }) {
     return () => controller.abort();
   }, [projectId, sessionId, checkCount]);
 
-  async function handleAddon(addon: Addon) {
+  async function handleAddon(addon: Addon, bundle = false) {
     if (!status || lock.current || (addon === "workshop" && status.paid.workshop && !cutSettingsValid)) return;
     lock.current = true;
-    setBusy(addon);
+    setBusy(bundle ? "bundle" : addon);
     setError("");
     try {
       if (!status.paid[addon]) {
@@ -69,11 +69,11 @@ function ProjectAddonOptions({ projectId }: { projectId: string }) {
         return;
       }
 
-      const response = await requestAddon(projectId, "download", sessionId, addon, undefined, addon === "workshop" ? cutSettings : undefined);
+      const response = await requestAddon(projectId, bundle ? "bundle" : "download", sessionId, addon, undefined, addon === "workshop" ? cutSettings : undefined);
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement("a");
       link.href = url;
-      link.download = addon === "estimate" ? "DreamS-kosztorys.xlsx" : "DreamS-formatki-i-okucia.xlsx";
+      link.download = bundle ? "DreamS-Komplet-projektu.zip" : addon === "estimate" ? "DreamS-kosztorys.xlsx" : "DreamS-formatki-i-okucia.xlsx";
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (cause) {
@@ -142,6 +142,17 @@ function ProjectAddonOptions({ projectId }: { projectId: string }) {
                 className="mt-4 w-full rounded-xl bg-[#f0c56e] px-4 py-3 font-bold text-[#101014] disabled:opacity-45">
                 {busy === addon ? "Chwilę…" : paid ? "Pobierz Excel" : `Odblokuj za ${addonPrice(addon)}`}
               </button>
+              {addon === "workshop" && paid && available && (
+                status?.bundleAvailable ? (
+                  <button type="button" onClick={() => void handleAddon("workshop", true)}
+                    disabled={busy !== null || !cutSettingsValid}
+                    className="mt-3 w-full rounded-xl border border-[#f0c56e]/60 px-4 py-3 font-bold text-[#f0c56e] disabled:opacity-45">
+                    {busy === "bundle" ? "Przygotowuję ZIP…" : "Pobierz komplet projektu (ZIP)"}
+                  </button>
+                ) : (
+                  <p className="mt-3 text-sm text-gray-400">Komplet ZIP wymaga zapisanej wizualizacji zgodnej z zakupioną wersją projektu.</p>
+                )
+              )}
             </article>
           );
         })}

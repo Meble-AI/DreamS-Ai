@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import type Stripe from "stripe";
 import type { KitchenDesign } from "@/lib/ai/designKitchen";
 import { validCutSettings, sheetSettings } from "@/lib/board-cut-plan";
+import { kitchenBundle, savedVisualization } from "@/lib/kitchen-bundle";
 import { getServerClients } from "@/lib/checkout-server";
 import { cabinetSchedule, kitchenWorkbook, workshopSupported } from "@/lib/kitchen-documents";
 import { type Addon, projectAddons } from "@/lib/project-addons";
@@ -33,12 +34,13 @@ export async function POST(request: Request) {
   const addon: Addon | null = body?.addon === "estimate" || body?.addon === "workshop" ? body.addon : null;
   const action = body?.action;
   if (typeof projectId !== "string" || !/^[a-z0-9-]{1,80}$/i.test(projectId) ||
-      (action !== "status" && (!addon || !["buy", "download"].includes(action)))) {
+      (action === "bundle" && addon !== "workshop") ||
+      (action !== "status" && (!addon || !["buy", "download", "bundle"].includes(action)))) {
     return error("Nieprawidłowe dane projektu.", 400);
   }
 
   const cutSettings = body?.cutSettings;
-  if (action === "download" && addon === "workshop" && cutSettings !== undefined && !validCutSettings(cutSettings)) {
+  if (["download", "bundle"].includes(action) && addon === "workshop" && cutSettings !== undefined && !validCutSettings(cutSettings)) {
     return error("Podaj poprawny rzaz i brzegowanie w milimetrach.", 400);
   }
   const settings = validCutSettings(cutSettings)
@@ -98,9 +100,16 @@ export async function POST(request: Request) {
     const estimateDesign = purchasedDesign(estimateReceipt);
     const workshopDesign = purchasedDesign(workshopReceipt);
 
+    const visualization = savedVisualization(project.image_url);
+    const imageFingerprint = visualization && createHash("sha256").update(visualization.bytes).digest("hex");
+    const purchasedImage = workshopReceipt?.metadata.dreams_image;
+    const bundleAvailable = Boolean(estimateReceipt && workshopDesign && visualization &&
+      workshopDesign === design && (!purchasedImage || purchasedImage === imageFingerprint));
+
     if (action === "status") {
       return Response.json({
         paid,
+        bundleAvailable,
         available: {
           estimate: paid.estimate ? Boolean(estimateDesign) : cabinets.length > 0,
           workshop: paid.workshop ? Boolean(workshopDesign) : workshop,
@@ -108,6 +117,19 @@ export async function POST(request: Request) {
       });
     }
     if (!addon) return error("Wybierz dodatek.", 400);
+
+    if (action === "bundle") {
+      if (!estimateReceipt || !workshopReceipt) return error("Odblokuj kosztorys i pakiet DIY dla tego projektu.", 403);
+      if (!bundleAvailable || !workshopDesign || !visualization) {
+        return error("Brakuje zapisanej wizualizacji dla zakupionej wersji projektu. Osobne dokumenty nadal pobierzesz w dodatkach.", 409);
+      }
+      const zip = await kitchenBundle(cabinetSchedule(workshopDesign), workshopDesign, settings, visualization);
+      return new Response(new Uint8Array(zip), { headers: {
+        "Content-Type": "application/zip",
+        "Content-Disposition": 'attachment; filename="DreamS-Komplet-projektu.zip"',
+        "Cache-Control": "private, no-store",
+      } });
+    }
 
     if (action === "download") {
       if (!paid[addon]) return error("Najpierw opłać ten dodatek do projektu.", 403);
@@ -133,6 +155,7 @@ export async function POST(request: Request) {
     const fingerprint = designFingerprint(design);
     const metadata = {
       dreams_addon: addon, dreams_user: user.id, dreams_project: projectId, dreams_design: fingerprint,
+      ...(addon === "workshop" && imageFingerprint ? { dreams_image: imageFingerprint } : {}),
     };
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
@@ -151,7 +174,7 @@ export async function POST(request: Request) {
       payment_intent_data: { metadata },
       success_url: `${dashboard}&addon_payment=success&addon_session={CHECKOUT_SESSION_ID}#dodatki`,
       cancel_url: `${dashboard}&addon_payment=cancelled#dodatki`,
-    }, { idempotencyKey: `dreams-addon-v1:${user.id}:${projectId}:${addon}:${fingerprint}` });
+    }, { idempotencyKey: `dreams-addon-v1:${user.id}:${projectId}:${addon}:${fingerprint}${addon === "workshop" && imageFingerprint ? `:${imageFingerprint}` : ""}` });
 
     if (!session.url) return error("Nie udało się otworzyć płatności. Odśwież status lub spróbuj później.", 409);
     return Response.json({ url: session.url });
