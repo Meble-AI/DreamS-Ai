@@ -477,42 +477,7 @@ if (data) {
 
   }, []);
 
-  function detectProjectStatus(
-    aiReply: string
-  ) {
 
-    const lower =
-      aiReply.toLowerCase();
-
-    if (
-      lower.includes(
-        "wizualizacja"
-      )
-    ) {
-
-      return "Projektowanie";
-    }
-
-    if (
-      lower.includes(
-        "popraw"
-      )
-    ) {
-
-      return "Poprawki";
-    }
-
-    if (
-      lower.includes(
-        "gotowy"
-      )
-    ) {
-
-      return "Gotowe";
-    }
-
-    return "Konsultacja";
-  }
 
 async function saveProject(
   updatedChat: any[],
@@ -1234,12 +1199,12 @@ async function saveProject(
         return;
       }
 
-      const detectedStatus =
-        isCorrection
-          ? "Poprawki"
-          : detectProjectStatus(
-              data.reply
-            );
+      const generatedVisualization = Boolean(data.generatedImage || data.generatedImages?.length);
+      const detectedStatus = isCorrection && generatedVisualization
+        ? "Poprawki"
+        : generatedVisualization
+          ? "Projektowanie"
+          : projectStatus;
 
       setProjectStatus(
         detectedStatus
@@ -1321,17 +1286,6 @@ async function saveProject(
           data.memory
         );
       }
-
-      const generatedVisualization =
-        Boolean(
-          data.generatedImage ||
-          (
-            Array.isArray(
-              data.generatedImages
-            ) &&
-            data.generatedImages.length > 0
-          )
-        );
 
       if (typeof data.credits === "number") {
         setCredits(data.credits);
@@ -1483,40 +1437,25 @@ try {
     base64Image: string,
     fileName = "Projektuj-AI-wizualizacja.png"
   ) {
-
     try {
+      const encoded = base64Image.replace(/^data:image\/[^;,]+;base64,/, "");
+      const bytes = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0));
+      const isJpeg = bytes[0] === 255 && bytes[1] === 216;
+      const isPng = bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71;
+      if (!isJpeg && !isPng) throw new Error("Nieobsługiwany format obrazu.");
 
-      const link =
-        document.createElement(
-          "a"
-        );
-
-      link.href =
-        `data:image/png;base64,${base64Image}`;
-
-      link.download =
-        fileName;
-
-      document.body.appendChild(
-        link
-      );
-
+      const file = new Blob([bytes], { type: isJpeg ? "image/jpeg" : "image/png" });
+      const url = URL.createObjectURL(file);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = fileName.replace(/\.(png|jpe?g)$/i, "") + (isJpeg ? ".jpg" : ".png");
+      document.body.appendChild(link);
       link.click();
-
-      document.body.removeChild(
-        link
-      );
-
-    } catch (err) {
-
-      console.log(
-        "DOWNLOAD ERROR:",
-        err
-      );
-
-      alert(
-        "Nie udało się pobrać zdjęcia."
-      );
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (error) {
+      console.error("DOWNLOAD ERROR:", error);
+      alert("Nie udało się pobrać zdjęcia.");
     }
   }
 
