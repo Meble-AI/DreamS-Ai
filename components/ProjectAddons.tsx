@@ -87,6 +87,7 @@ function ProjectAddonOptions({ projectId }: { projectId: string }) {
   return (
     <section id="dodatki" className="my-6 scroll-mt-24 rounded-3xl border border-[#d8aa4c]/25 bg-[#111217] p-5 sm:p-7">
       <h2 className="text-xl font-bold text-white">Dodatki do tej kuchni</h2>
+      <p className="mt-2 text-sm text-gray-300">Punkty służą do generowania wizualizacji. Kosztorys i pakiet do samodzielnego montażu odblokowujesz osobno dla tego projektu.</p>
       {paymentResult === "success" && (
         <p role="status" className="mt-3 text-sm text-[#f5ddb0]">
           Po potwierdzeniu płatności dokument jest dostępny do pobrania. Jeśli przycisk jeszcze się nie zmienił, sprawdź status.
