@@ -2,8 +2,42 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 
-type Brief = { dimensions: string; layout: string; style: string; equipment: string; notes: string };
-const empty: Brief = { dimensions: "", layout: "Zaproponuj układ", style: "", equipment: "", notes: "" };
+type Brief = {
+  dimensions: string;
+  layout: string;
+  style: string;
+  equipment: string;
+  notes: string;
+  drawerLayout: string;
+  drawerBrand: string;
+  drawerSystem: string;
+};
+
+const empty: Brief = {
+  dimensions: "", layout: "Zaproponuj układ", style: "", equipment: "", notes: "",
+  drawerLayout: "", drawerBrand: "", drawerSystem: "",
+};
+
+const drawerLayouts = [
+  ["", "Do ustalenia"],
+  ["none", "Bez szuflad"],
+  ["one", "1 szuflada z własnym frontem"],
+  ["two", "2 szuflady z własnymi frontami"],
+  ["three", "3 szuflady z własnymi frontami"],
+  ["three-low-top", "3 szuflady, górne czoło 140 mm"],
+  ["internal-equal", "3 równe szuflady wewnętrzne za jednym frontem"],
+  ["internal-low-top", "3 szuflady wewnętrzne za jednym frontem, niska górna"],
+  ["sink", "Szuflada pod zlewem + dolna"],
+] as const;
+
+const drawerSystems: Record<string, readonly string[]> = {
+  Blum: ["MERIVOBOX", "TANDEMBOX antaro", "LEGRABOX"],
+  Hettich: ["InnoTech Atira", "AvanTech YOU"],
+  AMIX: ["System Box TB10", "SB HD SlimBox", "SB SlimBox", "DTC SB HD 3D Magic Star+"],
+  REJS: ["UltraBOX", "ComfortBOX"],
+  GTV: ["Axis Pro", "ModernBox"],
+};
+
 const draftKey = "dreams_kitchen_brief";
 
 const questions = [
@@ -35,6 +69,9 @@ export default function KitchenBrief({ busy, credits, onGenerate }: {
     setValues((current) => ({ ...current, [field]: value }));
   }
 
+  const hasDrawerLayout = Boolean(values.drawerLayout && values.drawerLayout !== "none");
+  const systemsForBrand = drawerSystems[values.drawerBrand] ?? [];
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -49,12 +86,19 @@ export default function KitchenBrief({ busy, credits, onGenerate }: {
       return;
     }
 
+    const drawerLayoutLabel = drawerLayouts.find(([id]) => id === values.drawerLayout)?.[1];
+    const chosenDrawerSystem = systemsForBrand.includes(values.drawerSystem) ? values.drawerSystem : "";
+    const drawerPreference = hasDrawerLayout
+      ? [drawerLayoutLabel, values.drawerBrand || "producent do ustalenia", chosenDrawerSystem || "system do ustalenia"].join(" / ")
+      : drawerLayoutLabel || "Do ustalenia";
+
     void onGenerate([
       "Wygeneruj fotorealistyczną wizualizację kuchni.",
       `Wymiary pomieszczenia: ${values.dimensions}`,
       `Układ: ${values.layout}`,
       `Styl i materiały: ${values.style}`,
       `AGD: ${values.equipment}`,
+      `Preferencje szuflad klienta: ${drawerPreference}`,
       `Okna, drzwi, przyłącza i uwagi: ${values.notes || "do potwierdzenia"}`,
     ].join("\n"));
   }
@@ -81,6 +125,39 @@ export default function KitchenBrief({ busy, credits, onGenerate }: {
           </select>
         </label>
       </div>
+      <fieldset className="mt-6 border-t border-white/10 pt-5">
+        <legend className="pt-4 text-base font-semibold">Szuflady</legend>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <label className="block text-sm font-medium">
+            Układ szuflad
+            <select className={fieldClass} value={values.drawerLayout} onChange={(event) => update("drawerLayout", event.target.value)}>
+              {drawerLayouts.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </label>
+          {hasDrawerLayout && (
+            <>
+              <label className="block text-sm font-medium">
+                Producent szuflad
+                <select className={fieldClass} value={values.drawerBrand} onChange={(event) => {
+                  const drawerBrand = event.target.value;
+                  setValues((draft) => ({ ...draft, drawerBrand, drawerSystem: "" }));
+                }}>
+                  <option value="">Do ustalenia</option>
+                  {Object.keys(drawerSystems).map((brand) => <option key={brand}>{brand}</option>)}
+                </select>
+              </label>
+              <label className="block text-sm font-medium">
+                System szuflad
+                <select className={fieldClass} value={systemsForBrand.includes(values.drawerSystem) ? values.drawerSystem : ""}
+                  disabled={!systemsForBrand.length} onChange={(event) => update("drawerSystem", event.target.value)}>
+                  <option value="">Do ustalenia</option>
+                  {systemsForBrand.map((system) => <option key={system}>{system}</option>)}
+                </select>
+              </label>
+            </>
+          )}
+        </div>
+      </fieldset>
       <button type="submit" disabled={busy} className="mt-5 rounded-xl bg-[#f0c56e] px-5 py-3 font-bold text-[#101014] disabled:opacity-50">
         {busy ? "Przygotowujemy wizualizację…" : credits > 0 ? "Wygeneruj wizualizację" : "Zapisz odpowiedzi i wybierz pakiet"}
       </button>

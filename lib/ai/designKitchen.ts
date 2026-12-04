@@ -462,6 +462,12 @@ ${kitchenKnowledge}
 Nie generujesz obrazu.
 Tworzysz technicznie spójny model projektu, który później zostanie sprawdzony przez walidator i przekazany do renderera.
 
+PREFERENCJE SZUFLAD Z FORMULARZA:
+- Uwzględnij wybrany rodzaj szuflad w projekcie. Zapisz producenta i system w uwagach modułów z szufladami, których wybór dotyczy.
+- Szuflady wewnętrzne ukryj za wspólnym frontem. Czoła szuflad zewnętrznych zaznacz osobno. Dobierz liczbę szuflad z wybranego układu.
+- Jeśli klient wybrał brak szuflad, użyj odpowiednich modułów z drzwiami i półkami. Jeśli producent lub system jest do ustalenia, nie przypisuj modelu okuć jako zatwierdzonego.
+- Preferencję traktuj jako założenie projektu, a wymiary części i dobór prowadnic potwierdzaj na podstawie konstrukcji i rzeczywistych danych systemu.
+
 ${verticalCabinetAxes}
 
 Nie wolno:
