@@ -127,8 +127,9 @@ export const supabase =
         autoRefreshToken:
           true,
 
+        // The reset page verifies recovery codes before it shows the password form.
         detectSessionInUrl:
-          true,
+          typeof window === "undefined" || !/^\/reset-password\/?$/.test(window.location.pathname),
 
         flowType:
           "pkce",

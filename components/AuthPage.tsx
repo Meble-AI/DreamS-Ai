@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
 type AuthMode = "login" | "register" | "reset";
@@ -28,6 +28,45 @@ function authLink(path: string, search: string, confirmed = false) {
   return query ? `${path}?${query}` : path;
 }
 
+async function openRecoveryLink(): Promise<{ userId: string | null; message?: string }> {
+  const url = new URL(window.location.href);
+  const hash = new URLSearchParams(url.hash.slice(1));
+  const code = url.searchParams.get("code");
+  const tokenHash = url.searchParams.get("token_hash");
+  const isRecoveryToken = tokenHash && url.searchParams.get("type") === "recovery";
+  const hasError = url.searchParams.has("error") || hash.has("error") ||
+    url.searchParams.has("error_code") || hash.has("error_code");
+
+  if (!code && !tokenHash && !hasError && !hash.has("access_token")) return { userId: null };
+
+  for (const key of ["code", "token_hash", "type", "error", "error_code", "error_description"]) {
+    url.searchParams.delete(key);
+  }
+  url.hash = "";
+  window.history.replaceState(window.history.state, "", url);
+
+  try {
+    if (!hasError && isRecoveryToken) {
+      const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "recovery" });
+      if (!error && data.session) return { userId: data.session.user.id };
+    }
+
+    if (!hasError && code) {
+      const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+      if (!error && data.session && "redirectType" in data && data.redirectType === "recovery") {
+        return { userId: data.session.user.id };
+      }
+    }
+  } catch {
+    return { userId: null, message: "Nie udało się sprawdzić linku. Wyślij nowy link i spróbuj ponownie." };
+  }
+
+  return {
+    userId: null,
+    message: "Link wygasł, został już użyty lub otwarto go w innej przeglądarce. Wyślij nowy link i otwórz go w tej samej przeglądarce, w której go zamówisz.",
+  };
+}
+
 export default function AuthPage({ mode, locationSearch = "" }: Props) {
   const [notice, setNotice] = useState("");
   const [formError, setFormError] = useState("");
@@ -36,7 +75,8 @@ export default function AuthPage({ mode, locationSearch = "" }: Props) {
   const [newPassword, setNewPassword] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [recoveryReady, setRecoveryReady] = useState(mode !== "reset");
+  const [recovery, setRecovery] = useState<{ userId: string | null; message?: string } | null>(null);
+  const recoveryRequest = useRef<ReturnType<typeof openRecoveryLink> | null>(null);
 
   useEffect(() => {
     if (mode !== "login" || new URLSearchParams(locationSearch).get("redirect") !== "/dashboard") return;
@@ -51,84 +91,12 @@ export default function AuthPage({ mode, locationSearch = "" }: Props) {
   useEffect(() => {
     if (mode !== "reset") return;
 
-    let mounted = true;
-    let recoveryDetected = false;
-
-    const markRecoveryReady = () => {
-      if (!mounted) return;
-      recoveryDetected = true;
-      setRecoveryReady(true);
-    };
-
-    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
-      if (!mounted) return;
-
-      if (event === "PASSWORD_RECOVERY") {
-        markRecoveryReady();
-        return;
-      }
-
-      if ((event === "SIGNED_IN" || event === "INITIAL_SESSION") && session) {
-        markRecoveryReady();
-      }
+    let active = true;
+    recoveryRequest.current ??= openRecoveryLink();
+    void recoveryRequest.current.then((result) => {
+      if (active) setRecovery(result);
     });
-
-    async function prepareRecovery() {
-      try {
-        setRecoveryReady(false);
-
-        const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-        const searchParams = new URLSearchParams(window.location.search);
-        const authError =
-          hashParams.get("error_description") ||
-          hashParams.get("error") ||
-          searchParams.get("error_description") ||
-          searchParams.get("error");
-
-        if (authError) {
-          console.error("SUPABASE RECOVERY URL ERROR:", authError);
-          alert("Link do zmiany hasła jest nieprawidłowy albo został już użyty. Wyślij nowy link resetujący.");
-          window.location.href = "/login";
-          return;
-        }
-
-        const { data, error } = await supabase.auth.getSession();
-
-        if (error) {
-          console.error("GET RECOVERY SESSION ERROR:", error);
-        }
-
-        if (data.session) {
-          markRecoveryReady();
-          return;
-        }
-
-        window.setTimeout(async () => {
-          if (!mounted || recoveryDetected) return;
-
-          const { data: delayedSession } = await supabase.auth.getSession();
-
-          if (delayedSession.session) {
-            markRecoveryReady();
-            return;
-          }
-
-          alert("Nie udało się otworzyć sesji zmiany hasła. Wyślij nowy link resetujący i otwórz tylko najnowszą wiadomość.");
-          window.location.href = "/login";
-        }, 2000);
-      } catch (error) {
-        console.error("RECOVERY ERROR:", error);
-        alert("Nie udało się przygotować zmiany hasła. Wyślij nowy link resetujący.");
-        window.location.href = "/login";
-      }
-    }
-
-    prepareRecovery();
-
-    return () => {
-      mounted = false;
-      authListener.subscription.unsubscribe();
-    };
+    return () => { active = false; };
   }, [mode]);
 
   async function login() {
@@ -232,7 +200,7 @@ export default function AuthPage({ mode, locationSearch = "" }: Props) {
     if (loading) return;
     setFormError("");
     setNotice("");
-    if (!email.trim()) return setFormError("Wpisz adres e-mail.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setFormError("Wpisz poprawny adres e-mail.");
 
     try {
       setLoading(true);
@@ -249,8 +217,12 @@ export default function AuthPage({ mode, locationSearch = "" }: Props) {
         redirectTo: recoveryUrl,
       });
 
-      if (error) return setFormError(error.message);
-      setNotice("Jeśli istnieje konto z tym adresem, otrzymasz link do zmiany hasła. Sprawdź też folder spam.");
+      if (error) {
+        return setFormError(error.status === 429
+          ? "Odczekaj chwilę przed wysłaniem kolejnego linku."
+          : "Nie udało się wysłać linku. Spróbuj ponownie za chwilę.");
+      }
+      setNotice("Jeśli konto istnieje, otrzymasz wiadomość. Otwórz najnowszy link w tej samej przeglądarce. Sprawdź też folder spam.");
     } catch (error) {
       console.error("RESET EMAIL ERROR:", error);
       setFormError("Błąd wysyłania linku.");
@@ -263,11 +235,18 @@ export default function AuthPage({ mode, locationSearch = "" }: Props) {
     if (loading) return;
     setFormError("");
     setNotice("");
+    if (!recovery?.userId) return;
     if (!newPassword) return setFormError("Wpisz nowe hasło.");
     if (newPassword.length < 6) return setFormError("Hasło musi mieć co najmniej 6 znaków.");
 
     try {
       setLoading(true);
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user.id !== recovery.userId) {
+        setRecovery({ userId: null, message: "Sesja resetowania wygasła. Wyślij nowy link." });
+        return;
+      }
+
       const { error } = await supabase.auth.updateUser({ password: newPassword });
       if (error) return setFormError(error.message);
 
@@ -295,14 +274,14 @@ export default function AuthPage({ mode, locationSearch = "" }: Props) {
     mode === "register"
       ? "Załóż konto"
       : mode === "reset"
-        ? "Ustaw nowe hasło"
+        ? recovery?.userId ? "Ustaw nowe hasło" : "Zresetuj hasło"
         : "Zaloguj się";
 
   const description =
     mode === "register"
       ? "Utwórz konto DreamS AI i rozpocznij projekt swojej kuchni."
       : mode === "reset"
-        ? "Wprowadź nowe hasło do swojego konta."
+        ? recovery?.userId ? "Wprowadź nowe hasło do swojego konta." : "Wyślemy link do ustawienia nowego hasła."
         : "Zaloguj się, aby przejść do swoich projektów kuchni.";
 
   return (
@@ -349,11 +328,21 @@ export default function AuthPage({ mode, locationSearch = "" }: Props) {
               {formError && <p role="alert" className="mt-4 rounded-xl border border-red-400/30 bg-red-400/10 p-4 text-red-200">{formError}</p>}
               {statusMessage && <p role="status" className="mt-4 rounded-xl border border-[#d8aa4c]/25 bg-[#d8aa4c]/10 p-4 text-[#f5ddb0]">{statusMessage}</p>}
 
-              {mode === "reset" && !recoveryReady ? (
-                <div className="mt-8 rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-gray-300">
-                  Przygotowywanie bezpiecznej zmiany hasła...
-                </div>
-              ) : (
+              {mode === "reset" && !recovery ? (
+                <p role="status" className="mt-8 text-gray-300">Sprawdzamy link do resetowania hasła…</p>
+              ) : mode === "reset" && !recovery?.userId ? (
+                <form className="mt-8" onSubmit={(event) => { event.preventDefault(); void sendResetEmail(); }}>
+                  {recovery?.message && <p role="alert" className="mb-5 text-amber-200">{recovery.message}</p>}
+                  <label htmlFor="recovery-email" className="mb-2 block text-sm font-medium text-gray-300">Adres e-mail</label>
+                  <input id="recovery-email" type="email" autoComplete="email" required
+                    value={email} onChange={(event) => setEmail(event.target.value)}
+                    className="w-full rounded-2xl border border-white/10 bg-[#161b22] px-5 py-4 outline-none focus:border-[#d8aa4c]/70" />
+                  <button type="submit" disabled={loading}
+                    className="mt-5 w-full rounded-2xl bg-[#f0c56e] px-6 py-4 font-bold text-black disabled:opacity-50">
+                    {loading ? "Wysyłanie…" : "Wyślij link do resetu hasła"}
+                  </button>
+                  <Link href="/login" className="mt-5 block text-center text-sm font-semibold text-[#f0c56e]">Wróć do logowania</Link>
+                </form>              ) : (
                 <div className="mt-8">
                   {mode === "reset" ? (
                     <div>
@@ -466,14 +455,9 @@ export default function AuthPage({ mode, locationSearch = "" }: Props) {
                   )}
 
                   {mode === "login" && (
-                    <button
-                      type="button"
-                      disabled={loading}
-                      onClick={sendResetEmail}
-                      className="mt-4 w-full rounded-2xl border border-white/10 px-6 py-4 font-semibold text-gray-300 hover:bg-white/5"
-                    >
-                      Wyślij link do resetu hasła
-                    </button>
+                    <a href="/reset-password" className="mt-4 block rounded-2xl border border-white/10 px-6 py-4 text-center font-semibold text-gray-300 hover:bg-white/5">
+                      Nie pamiętasz hasła?
+                    </a>
                   )}
 
                   {mode !== "reset" && (
