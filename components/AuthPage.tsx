@@ -9,28 +9,44 @@ type AuthMode = "login" | "register" | "reset";
 
 type Props = {
   mode: AuthMode;
+  locationSearch?: string;
 };
 
-function safeRedirect() {
-  if (typeof window === "undefined") return "/dashboard";
-  const value = new URLSearchParams(window.location.search).get("redirect");
+function safeRedirect(search = typeof window === "undefined" ? "" : window.location.search) {
+  const value = new URLSearchParams(search).get("redirect");
   return value && /^\/(?!\/|\\)[^\\\r\n\t]*$/.test(value)
     ? value
     : "/dashboard";
 }
 
-function redirectQuery() {
-  const value = safeRedirect();
-  return value === "/dashboard" ? "" : `?redirect=${encodeURIComponent(value)}`;
+function authLink(path: string, search: string, confirmed = false) {
+  const params = new URLSearchParams();
+  if (confirmed) params.set("confirmed", "1");
+  const destination = safeRedirect(search);
+  if (destination !== "/dashboard") params.set("redirect", destination);
+  const query = params.toString();
+  return query ? `${path}?${query}` : path;
 }
 
-export default function AuthPage({ mode }: Props) {
+export default function AuthPage({ mode, locationSearch = "" }: Props) {
+  const [notice, setNotice] = useState("");
+  const [formError, setFormError] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [loading, setLoading] = useState(false);
   const [recoveryReady, setRecoveryReady] = useState(mode !== "reset");
+
+  useEffect(() => {
+    if (mode !== "login" || new URLSearchParams(locationSearch).get("redirect") !== "/dashboard") return;
+
+    let active = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (active && data.session) window.location.replace("/dashboard");
+    });
+    return () => { active = false; };
+  }, [locationSearch, mode]);
 
   useEffect(() => {
     if (mode !== "reset") return;
@@ -116,7 +132,10 @@ export default function AuthPage({ mode }: Props) {
   }, [mode]);
 
   async function login() {
-    if (!email.trim() || !password) return alert("Wpisz adres e-mail i hasło.");
+    if (loading) return;
+    setFormError("");
+    setNotice("");
+    if (!email.trim() || !password) return setFormError("Wpisz adres e-mail i hasło.");
 
     try {
       setLoading(true);
@@ -125,21 +144,24 @@ export default function AuthPage({ mode }: Props) {
         password,
       });
 
-      if (error) return alert(error.message);
-      if (!data.session) return alert("Nie udało się utworzyć sesji.");
+      if (error) return setFormError("Nie udało się zalogować. Sprawdź dane i upewnij się, że adres e-mail został potwierdzony.");
+      if (!data.session) return setFormError("Nie udało się utworzyć sesji.");
 
       window.location.href = safeRedirect();
     } catch (error) {
       console.error("LOGIN ERROR:", error);
-      alert("Błąd logowania.");
+      setFormError("Błąd logowania.");
     } finally {
       setLoading(false);
     }
   }
 
   async function signInWithGoogle() {
+    if (loading) return;
+    setFormError("");
+    setNotice("");
     if (mode === "register" && !acceptedTerms) {
-      return alert("Aby założyć konto przez Google, zaakceptuj Regulamin i Politykę prywatności.");
+      return setFormError("Aby założyć konto przez Google, zaakceptuj Regulamin i Politykę prywatności.");
     }
 
     try {
@@ -157,20 +179,23 @@ export default function AuthPage({ mode }: Props) {
 
       if (error) {
         console.error("GOOGLE LOGIN ERROR:", error);
-        alert("Nie udało się rozpocząć logowania przez Google.");
+        setFormError("Nie udało się rozpocząć logowania przez Google.");
         setLoading(false);
       }
     } catch (error) {
       console.error("GOOGLE LOGIN ERROR:", error);
-      alert("Błąd logowania przez Google.");
+      setFormError("Błąd logowania przez Google.");
       setLoading(false);
     }
   }
 
   async function register() {
-    if (!email.trim() || !password) return alert("Wpisz adres e-mail i hasło.");
-    if (password.length < 6) return alert("Hasło musi mieć co najmniej 6 znaków.");
-    if (!acceptedTerms) return alert("Aby założyć konto, zaakceptuj Regulamin i Politykę prywatności.");
+    if (loading) return;
+    setFormError("");
+    setNotice("");
+    if (!email.trim() || !password) return setFormError("Wpisz adres e-mail i hasło.");
+    if (password.length < 6) return setFormError("Hasło musi mieć co najmniej 6 znaków.");
+    if (!acceptedTerms) return setFormError("Aby założyć konto, zaakceptuj Regulamin i Politykę prywatności.");
 
     try {
       setLoading(true);
@@ -179,7 +204,7 @@ export default function AuthPage({ mode }: Props) {
         email: email.trim(),
         password,
         options: {
-          emailRedirectTo: `${window.location.origin}/login?confirmed=1`,
+          emailRedirectTo: window.location.origin + authLink("/login", window.location.search, true),
           data: {
             termsAccepted: true,
             termsAcceptedAt: new Date().toISOString(),
@@ -187,25 +212,27 @@ export default function AuthPage({ mode }: Props) {
         },
       });
 
-      if (error) return alert(error.message);
+      if (error) return setFormError(error.message);
 
       if (data.session) {
         window.location.href = safeRedirect();
         return;
       }
 
-      alert("Konto utworzone. Sprawdź e-mail i kliknij link potwierdzający.");
-      window.location.href = `/login${redirectQuery()}`;
+      setNotice("Sprawdź pocztę i kliknij link potwierdzający. Jeśli wiadomości nie ma w skrzynce odbiorczej, zajrzyj do spamu.");
     } catch (error) {
       console.error("REGISTER ERROR:", error);
-      alert("Błąd rejestracji.");
+      setFormError("Błąd rejestracji.");
     } finally {
       setLoading(false);
     }
   }
 
   async function sendResetEmail() {
-    if (!email.trim()) return alert("Wpisz adres e-mail.");
+    if (loading) return;
+    setFormError("");
+    setNotice("");
+    if (!email.trim()) return setFormError("Wpisz adres e-mail.");
 
     try {
       setLoading(true);
@@ -222,35 +249,47 @@ export default function AuthPage({ mode }: Props) {
         redirectTo: recoveryUrl,
       });
 
-      if (error) return alert(error.message);
-      alert("Link do zmiany hasła został wysłany. Sprawdź też folder SPAM.");
+      if (error) return setFormError(error.message);
+      setNotice("Jeśli istnieje konto z tym adresem, otrzymasz link do zmiany hasła. Sprawdź też folder spam.");
     } catch (error) {
       console.error("RESET EMAIL ERROR:", error);
-      alert("Błąd wysyłania linku.");
+      setFormError("Błąd wysyłania linku.");
     } finally {
       setLoading(false);
     }
   }
 
   async function updatePassword() {
-    if (!newPassword) return alert("Wpisz nowe hasło.");
-    if (newPassword.length < 6) return alert("Hasło musi mieć co najmniej 6 znaków.");
+    if (loading) return;
+    setFormError("");
+    setNotice("");
+    if (!newPassword) return setFormError("Wpisz nowe hasło.");
+    if (newPassword.length < 6) return setFormError("Hasło musi mieć co najmniej 6 znaków.");
 
     try {
       setLoading(true);
       const { error } = await supabase.auth.updateUser({ password: newPassword });
-      if (error) return alert(error.message);
+      if (error) return setFormError(error.message);
 
       await supabase.auth.signOut();
-      alert("Hasło zostało zmienione. Zaloguj się ponownie.");
-      window.location.href = "/login";
+      window.location.href = "/login?passwordChanged=1";
     } catch (error) {
       console.error("UPDATE PASSWORD ERROR:", error);
-      alert("Błąd zmiany hasła.");
+      setFormError("Błąd zmiany hasła.");
     } finally {
       setLoading(false);
     }
   }
+
+  const params = new URLSearchParams(locationSearch);
+  const loginNotice = mode === "login" && (
+    params.get("passwordChanged") === "1"
+      ? "Hasło zostało zmienione. Zaloguj się nowym hasłem."
+      : params.get("confirmed") === "1"
+        ? "Zaloguj się, aby kontynuować rejestrację."
+        : ""
+  );
+  const statusMessage = notice || (!formError && loginNotice);
 
   const title =
     mode === "register"
@@ -307,6 +346,9 @@ export default function AuthPage({ mode }: Props) {
               <h2 className="mt-4 text-3xl font-black sm:text-4xl">{title}</h2>
               <p className="mt-3 leading-7 text-gray-400">{description}</p>
 
+              {formError && <p role="alert" className="mt-4 rounded-xl border border-red-400/30 bg-red-400/10 p-4 text-red-200">{formError}</p>}
+              {statusMessage && <p role="status" className="mt-4 rounded-xl border border-[#d8aa4c]/25 bg-[#d8aa4c]/10 p-4 text-[#f5ddb0]">{statusMessage}</p>}
+
               {mode === "reset" && !recoveryReady ? (
                 <div className="mt-8 rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-gray-300">
                   Przygotowywanie bezpiecznej zmiany hasła...
@@ -315,8 +357,10 @@ export default function AuthPage({ mode }: Props) {
                 <div className="mt-8">
                   {mode === "reset" ? (
                     <div>
-                      <label className="mb-2 block text-sm font-medium text-gray-300">Nowe hasło</label>
+                      <label htmlFor="auth-new-password" className="mb-2 block text-sm font-medium text-gray-300">Nowe hasło</label>
                       <input
+                        id="auth-new-password"
+                        autoComplete="new-password"
                         type="password"
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
@@ -327,8 +371,10 @@ export default function AuthPage({ mode }: Props) {
                   ) : (
                     <div className="space-y-5">
                       <div>
-                        <label className="mb-2 block text-sm font-medium text-gray-300">Adres e-mail</label>
+                        <label htmlFor="auth-email" className="mb-2 block text-sm font-medium text-gray-300">Adres e-mail</label>
                         <input
+                          id="auth-email"
+                          autoComplete="email"
                           type="email"
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
@@ -338,8 +384,10 @@ export default function AuthPage({ mode }: Props) {
                       </div>
 
                       <div>
-                        <label className="mb-2 block text-sm font-medium text-gray-300">Hasło</label>
+                        <label htmlFor="auth-password" className="mb-2 block text-sm font-medium text-gray-300">Hasło</label>
                         <input
+                          id="auth-password"
+                          autoComplete={mode === "register" ? "new-password" : "current-password"}
                           type="password"
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
@@ -431,7 +479,7 @@ export default function AuthPage({ mode }: Props) {
                   {mode !== "reset" && (
                     <div className="mt-6 text-center text-sm">
                       <a
-                        href={mode === "register" ? `/login${redirectQuery()}` : `/register${redirectQuery()}`}
+                        href={authLink(mode === "register" ? "/login" : "/register", locationSearch)}
                         className="font-semibold text-[#f0c56e] hover:text-white"
                       >
                         {mode === "register" ? "Masz konto? Zaloguj się" : "Nie masz konta? Załóż je"}

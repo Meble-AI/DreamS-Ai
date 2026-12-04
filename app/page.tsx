@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { addonPrice } from "@/lib/project-addons";
 
 const goldButton = "inline-flex items-center justify-center rounded-2xl bg-gradient-to-r from-[#d8aa4c] to-[#f4ca73] px-8 py-5 text-lg font-bold text-black transition hover:scale-[1.02] hover:brightness-110";
 const secondaryButton = "inline-flex items-center justify-center rounded-2xl border border-white/15 bg-white/[0.06] px-8 py-5 text-lg font-bold text-white backdrop-blur-xl transition hover:bg-white/[0.1]";
@@ -36,7 +37,7 @@ export default function Home() {
             </p>
 
             <div className="mt-10 flex flex-col gap-4 sm:flex-row">
-              <Link href="/register" className={goldButton}>Zaprojektuj swoją kuchnię</Link>
+              <Link href="/login?redirect=%2Fdashboard" className={goldButton}>Zaprojektuj swoją kuchnię</Link>
               <Link href="/#jak-to-dziala" className={secondaryButton}>Zobacz jak to działa</Link>
             </div>
 
@@ -102,6 +103,28 @@ export default function Home() {
         </div>
       </section>
 
+      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8" aria-labelledby="oferta">
+        <h2 id="oferta" className="text-3xl font-black sm:text-4xl">Od wizualizacji do wykonania kuchni</h2>
+        <div className="mt-7 grid gap-4 md:grid-cols-3">
+          <article className="rounded-2xl border border-white/10 bg-white/[0.04] p-6">
+            <h3 className="text-xl font-bold">Wizualizacja</h3>
+            <p className="mt-2 font-semibold text-[#f0c56e]">19,99 zł za jeden projekt</p>
+            <p className="mt-3 text-gray-300">Odpowiedz na kilka pytań i otrzymaj fotorealistyczną wizualizację. DreamS Meble może wykonać kuchnię na wymiar.</p>
+          </article>
+          <article className="rounded-2xl border border-white/10 bg-white/[0.04] p-6">
+            <h3 className="text-xl font-bold">Kosztorys</h3>
+            <p className="mt-2 font-semibold text-[#f0c56e]">Dopłata {addonPrice("estimate")}</p>
+            <p className="mt-3 text-gray-300">Pobierz Excel z orientacyjną ceną, zestawieniem szafek i szacunkowym zużyciem materiałów.</p>
+          </article>
+          <article className="rounded-2xl border border-white/10 bg-white/[0.04] p-6">
+            <h3 className="text-xl font-bold">Samodzielny montaż</h3>
+            <p className="mt-2 font-semibold text-[#f0c56e]">Dopłata {addonPrice("workshop")}</p>
+            <p className="mt-3 text-gray-300">Po kosztorysie możesz dokupić formatki i okucia dla projektów ze standardowymi szafkami.</p>
+          </article>
+        </div>
+        <p className="mt-5 text-gray-300">Zainteresowany wykonaniem przez DreamS Meble? <a href="mailto:kontakt@dreamsai.pl" className="font-semibold text-[#f0c56e] underline">kontakt@dreamsai.pl</a></p>
+      </section>
+
       <section id="scanner" className="bg-[#090c11] px-4 py-24 sm:px-6 lg:px-8 lg:py-32">
         <div className="mx-auto grid max-w-7xl items-center gap-14 lg:grid-cols-2 lg:gap-20">
           <div>
@@ -165,7 +188,7 @@ export default function Home() {
             <div className="text-sm font-semibold uppercase tracking-[0.25em] text-[#d8aa4c]">Twoja kuchnia może zacząć się tutaj</div>
             <h2 className="mt-5 text-4xl font-black tracking-tight sm:text-5xl">Masz zdjęcie pomieszczenia? Zobacz, co możesz z niego stworzyć.</h2>
             <p className="mt-6 text-lg leading-8 text-gray-300">Załóż konto, wybierz pakiet i rozpocznij własny projekt w DreamS AI.</p>
-            <div className="mt-9 flex flex-col justify-center gap-4 sm:flex-row"><Link href="/register" className={goldButton}>Rozpocznij projekt</Link><Link href="/pricing" className={secondaryButton}>Zobacz pakiety</Link></div>
+            <div className="mt-9 flex flex-col justify-center gap-4 sm:flex-row"><Link href="/login?redirect=%2Fdashboard" className={goldButton}>Rozpocznij projekt</Link><Link href="/pricing" className={secondaryButton}>Zobacz pakiety</Link></div>
           </div>
         </div>
       </section>

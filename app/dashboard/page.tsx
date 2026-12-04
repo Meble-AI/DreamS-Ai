@@ -1,7 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import KitchenBrief from "@/components/KitchenBrief";
+import ProjectAddons from "@/components/ProjectAddons";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
 import jsPDF from "jspdf";
@@ -451,9 +454,6 @@ const { data } =
     )
 
     .maybeSingle();
-
-       console.log("USER:", user);
-console.log("PROFILE:", data);
 
 if (data) {
 
@@ -1024,9 +1024,7 @@ async function saveProject(
       ).trim();
 
 
-    if (
-      !outgoingMessage
-    ) return;
+    if (!outgoingMessage || loading) return;
 
     if (
       isCorrection &&
@@ -1470,7 +1468,7 @@ try {
           "",
           "Dodatkowe uwagi:",
           orderMessage || "brak",
-        ].join("\\n")
+        ].join("\n")
       );
 
     window.location.href =
@@ -4181,6 +4179,8 @@ try {
           "
         >
 
+          <Suspense fallback={null}><PaymentReturnNotice /></Suspense>
+
           {/* GÓRNY PASEK */}
 
           <div
@@ -4521,6 +4521,11 @@ try {
               </div>
 
             </div>
+
+            {!chat.length && email && (
+              <KitchenBrief busy={loading} credits={credits} onGenerate={sendMessage} />
+            )}
+            {projectId && hasVisualization && <ProjectAddons projectId={projectId} />}
 
             {/* STATUS */}
 
@@ -6638,7 +6643,7 @@ try {
                       text-[#f0c56e]
                     "
                   >
-                    Projekt jest gotowy?
+                    Zamów wykonanie w DreamS Meble
                   </h2>
 
                   <p
@@ -6647,7 +6652,7 @@ try {
                       text-gray-300
                     "
                   >
-                    Wyślij projekt do wyceny i omów realizację z naszym zespołem.
+                    Wyślij nam swoją wizualizację, aby omówić pomiar, materiały i montaż. Kontakt: kontakt@dreamsai.pl.
                   </p>
 
                   <button
@@ -8011,5 +8016,16 @@ try {
       )}
 
     </main>
+  );
+}
+function PaymentReturnNotice() {
+  const params = useSearchParams();
+  if (params.get("payment") !== "success" || !params.get("session_id")) return null;
+
+  return (
+    <p role="status" className="mx-4 my-4 rounded-xl border border-[#d8aa4c]/25 bg-[#d8aa4c]/10 p-4 text-sm leading-6 text-[#f5ddb0]">
+      Wróciłeś z płatności. Po potwierdzeniu przez Stripe kredyty pojawią się na Twoim koncie.
+      Jeśli saldo jeszcze się nie zmieniło, <button type="button" onClick={() => window.location.reload()} className="font-semibold underline">odśwież stronę</button>.
+    </p>
   );
 }
