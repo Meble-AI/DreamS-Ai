@@ -1,6 +1,6 @@
 export const projectAddons = {
-  estimate: { name: "Kosztorys kuchni", amount: 3999 },
-  workshop: { name: "Pakiet do samodzielnego montażu", amount: 7999 },
+  estimate: { name: "Kosztorys kuchni", amount: 3999, points: 2 },
+  workshop: { name: "Pakiet do samodzielnego montażu", amount: 7999, points: 4 },
 } as const;
 
 export type Addon = keyof typeof projectAddons;

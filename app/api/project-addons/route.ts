@@ -35,7 +35,7 @@ export async function POST(request: Request) {
   const action = body?.action;
   if (typeof projectId !== "string" || !/^[a-z0-9-]{1,80}$/i.test(projectId) ||
       (action === "bundle" && addon !== "workshop") ||
-      (action !== "status" && (!addon || !["buy", "download", "bundle"].includes(action)))) {
+      (action !== "status" && (!addon || !["buy", "unlock", "download", "bundle"].includes(action)))) {
     return error("Nieprawidłowe dane projektu.", 400);
   }
 
@@ -88,38 +88,82 @@ export async function POST(request: Request) {
       }
     }
 
-    const receiptFor = (product: Addon) =>
-      receipts.data.find((intent) => addonPaid(intent, user.id, projectId, product));
-
+    const currentHash = design && designFingerprint(design);
+    const receiptFor = (product: Addon) => {
+      const paidReceipts = receipts.data.filter((intent) => addonPaid(intent, user.id, projectId, product));
+      return paidReceipts.find((intent) => intent.metadata.dreams_design === currentHash) ?? paidReceipts[0];
+    };
     const estimateReceipt = receiptFor("estimate");
     const workshopReceipt = receiptFor("workshop");
-    const paid = { estimate: Boolean(estimateReceipt), workshop: Boolean(workshopReceipt) };
-    function purchasedDesign(receipt: Stripe.PaymentIntent | undefined) {
-      return receipt && designs.findLast((version) => designFingerprint(version) === receipt.metadata.dreams_design);
-    }
-    const estimateDesign = purchasedDesign(estimateReceipt);
-    const workshopDesign = purchasedDesign(workshopReceipt);
+    const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY)?.trim();
+    const admin = serviceKey ? createClient(supabaseUrl, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    }) : null;
+    const grantsResult = admin && await admin.from("project_addon_unlocks")
+      .select("addon,design_hash,image_hash").eq("user_id", user.id).eq("project_id", projectId)
+      .order("unlocked_at", { ascending: false });
+    if (grantsResult?.error && !["PGRST205", "42P01"].includes(grantsResult.error.code)) throw grantsResult.error;
+    const pointsEnabled = Boolean(grantsResult && !grantsResult.error);
+    const grants = grantsResult?.data ?? [];
 
+    function accessFor(product: Addon, receipt: Stripe.PaymentIntent | undefined) {
+      const currentGrant = grants.find((grant) => grant.addon === product && grant.design_hash === currentHash);
+      const oldGrant = grants.find((grant) => grant.addon === product);
+      const legacyDesign = receipt && designs.findLast((version) => designFingerprint(version) === receipt.metadata.dreams_design);
+      const chosen = currentGrant || (legacyDesign ? undefined : oldGrant);
+      return {
+        version: chosen ? designs.findLast((version) => designFingerprint(version) === chosen.design_hash) : legacyDesign,
+        imageHash: chosen ? chosen.image_hash : receipt?.metadata.dreams_image,
+        current: Boolean(currentGrant || (currentHash && legacyDesign === design)),
+      };
+    }
+    const estimateAccess = accessFor("estimate", estimateReceipt);
+    const workshopAccess = accessFor("workshop", workshopReceipt);
+    const estimateDesign = estimateAccess.version;
+    const workshopDesign = workshopAccess.version;
+    const paid = { estimate: Boolean(estimateDesign), workshop: Boolean(workshopDesign) };
     const visualization = savedVisualization(project.image_url);
     const imageFingerprint = visualization && createHash("sha256").update(visualization.bytes).digest("hex");
-    const purchasedImage = workshopReceipt?.metadata.dreams_image;
-    const bundleAvailable = Boolean(estimateReceipt && workshopDesign && visualization &&
+    const purchasedImage = workshopAccess.imageHash;
+    const bundleAvailable = Boolean(estimateDesign && workshopDesign && visualization &&
       workshopDesign === design && (!purchasedImage || purchasedImage === imageFingerprint));
 
     if (action === "status") {
       return Response.json({
         paid,
+        pointsEnabled,
+        current: { estimate: estimateAccess.current, workshop: workshopAccess.current },
         bundleAvailable,
         available: {
-          estimate: paid.estimate ? Boolean(estimateDesign) : cabinets.length > 0,
-          workshop: paid.workshop ? Boolean(workshopDesign) : workshop,
+          estimate: Boolean(estimateDesign || cabinets.length),
+          workshop: Boolean(workshopDesign || workshop),
         },
+        currentAvailable: { estimate: Boolean(cabinets.length), workshop },
       });
     }
     if (!addon) return error("Wybierz dodatek.", 400);
 
+    if (action === "unlock") {
+      if (!pointsEnabled || !admin) return error("Odblokowanie punktami jest jeszcze niedostępne.", 503);
+      if (!design || !currentHash || !cabinets.length || (addon === "workshop" && !workshop)) {
+        return error("Ten projekt wymaga uzupełnienia danych przed przygotowaniem dokumentacji.", 422);
+      }
+      const access = addon === "workshop" ? workshopAccess : estimateAccess;
+      if (access.current) return Response.json({ ok: true });
+      const { data: result, error: unlockError } = await admin.rpc("unlock_project_addon_points", {
+        p_user_id: user.id, p_email: user.email, p_project_id: projectId, p_design_hash: currentHash,
+        p_addon: addon, p_image_hash: addon === "workshop" ? imageFingerprint : null,
+        p_legacy_estimate: Boolean(estimateReceipt?.metadata.dreams_design === currentHash),
+      });
+      if (unlockError) throw unlockError;
+      if (result?.status === "insufficient") return error(`Do odblokowania potrzebujesz ${projectAddons[addon].points} punktów. Masz ${result.credits}.`, 402);
+      if (result?.status === "needs_estimate") return error("Najpierw odblokuj kosztorys dla tej wersji projektu.", 409);
+      if (!["unlocked", "already_unlocked"].includes(result?.status)) return error("Nie udało się rozliczyć punktów.", 409);
+      return Response.json({ ok: true, credits: result.credits });
+    }
+
     if (action === "bundle") {
-      if (!estimateReceipt || !workshopReceipt) return error("Odblokuj kosztorys i pakiet DIY dla tego projektu.", 403);
+      if (!estimateDesign || !workshopDesign) return error("Odblokuj kosztorys i pakiet DIY dla tego projektu.", 403);
       if (!bundleAvailable || !workshopDesign || !visualization) {
         return error("Brakuje zapisanej wizualizacji dla zakupionej wersji projektu. Osobne dokumenty nadal pobierzesz w dodatkach.", 409);
       }
@@ -143,7 +187,8 @@ export async function POST(request: Request) {
       } });
     }
 
-    if (paid[addon]) return error("Ten dodatek został już opłacony. Odśwież status projektu.", 409);
+    if (pointsEnabled) return error("Odblokuj ten etap punktami z pakietu.", 409);
+    if (addon === "workshop" ? workshopReceipt : estimateReceipt) return error("Ten dodatek został już opłacony. Odśwież status projektu.", 409);
     if (!design || !cabinets.length || (addon === "workshop" && !workshop)) {
       return error("Ten projekt wymaga uzupełnienia danych przed przygotowaniem dokumentacji.", 422);
     }

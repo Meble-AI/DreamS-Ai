@@ -45,6 +45,24 @@ export default function Home() {
   const [credits, setCredits] =
     useState<number>(0);
 
+  useEffect(() => {
+    const refresh = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return;
+      const response = await fetch("/api/credits/consume", {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+        cache: "no-store",
+      });
+      if (response.ok) {
+        const { credits } = await response.json();
+        if (typeof credits === "number") setCredits(credits);
+      }
+    };
+    const onPointsChanged = () => { void refresh().catch(() => undefined); };
+    window.addEventListener("dreams-points-changed", onPointsChanged);
+    return () => window.removeEventListener("dreams-points-changed", onPointsChanged);
+  }, []);
+
   const [plan, setPlan] =
     useState("FREE");
 

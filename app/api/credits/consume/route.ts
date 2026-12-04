@@ -407,16 +407,6 @@ export async function POST(
         auth.accessToken
       );
 
-    /*
-     * Maksymalnie 3 próby.
-     *
-     * Po każdej aktualizacji ponownie
-     * pobieramy saldo z Supabase.
-     *
-     * Kredyt uznajemy za rozliczony
-     * dopiero wtedy, gdy baza faktycznie
-     * zwróci saldo pomniejszone o 1.
-     */
     for (
       let attempt = 0;
       attempt < 3;
@@ -448,27 +438,13 @@ export async function POST(
       const nextCredits =
         currentCredits - 1;
 
-      /*
-       * Aktualizacja wykonana w kontekście
-       * zalogowanego użytkownika.
-       *
-       * Jest to zgodne z mechanizmem,
-       * który wcześniej działał
-       * bezpośrednio z dashboardu.
-       */
-      const {
-        error: updateError,
-      } =
-        await userClient
-          .from("profiles")
-          .update({
-            credits:
-              nextCredits,
-          })
-          .eq(
-            "email",
-            email
-          );
+      const { data: updated, error: updateError } = await userClient
+        .from("profiles")
+        .update({ credits: nextCredits })
+        .eq("email", email)
+        .eq("credits", currentCredits)
+        .select("credits")
+        .maybeSingle();
 
       if (updateError) {
         console.error(
@@ -481,45 +457,9 @@ export async function POST(
         );
       }
 
-      /*
-       * Nie ufamy samemu brakowi błędu.
-       * Sprawdzamy saldo ponownie.
-       */
-      const verifiedCredits =
-        await getCredits(
-          userClient,
-          email
-        );
-
-      if (
-        verifiedCredits ===
-        nextCredits
-      ) {
-        console.log(
-          "CREDIT CONSUMED:",
-          currentCredits,
-          "->",
-          verifiedCredits
-        );
-
-        return Response.json({
-          success: true,
-          credits:
-            verifiedCredits,
-        });
+      if (updated) {
+        return Response.json({ success: true, credits: updated.credits });
       }
-
-      console.warn(
-        "CREDIT UPDATE NOT CONFIRMED:",
-        {
-          attempt:
-            attempt + 1,
-          expected:
-            nextCredits,
-          received:
-            verifiedCredits,
-        }
-      );
     }
 
     return Response.json(

@@ -2,7 +2,6 @@ import Image from "next/image";
 import Link from "next/link";
 import HeroConfigurator from "@/components/HeroConfigurator";
 import "./studio-home.css";
-import { addonPrice } from "@/lib/project-addons";
 
 const goldButton = "inline-flex items-center justify-center rounded-2xl bg-gradient-to-r from-[#d8aa4c] to-[#f4ca73] px-8 py-5 text-lg font-bold text-black transition hover:scale-[1.02] hover:brightness-110";
 const secondaryButton = "inline-flex items-center justify-center rounded-2xl border border-white/15 bg-white/[0.06] px-8 py-5 text-lg font-bold text-white backdrop-blur-xl transition hover:bg-white/[0.1]";
@@ -102,12 +101,12 @@ export default function Home() {
           </article>
           <article className="hairline rounded-[1.75rem] p-6">
             <h3 className="text-xl font-bold">Kosztorys</h3>
-            <p className="mt-2 font-semibold text-[#f0c56e]">Dopłata {addonPrice("estimate")}</p>
+            <p className="mt-2 font-semibold text-[#f0c56e]">Odblokowanie w projekcie</p>
             <p className="mt-3 text-gray-300">Pobierz Excel z orientacyjną ceną, zestawieniem szafek i szacunkowym zużyciem materiałów.</p>
           </article>
           <article className="hairline rounded-[1.75rem] p-6">
             <h3 className="text-xl font-bold">Samodzielny montaż</h3>
-            <p className="mt-2 font-semibold text-[#f0c56e]">Dopłata {addonPrice("workshop")}</p>
+            <p className="mt-2 font-semibold text-[#f0c56e]">Dostępny po kosztorysie</p>
             <p className="mt-3 text-gray-300">Po kosztorysie możesz dokupić formatki i okucia dla projektów ze standardowymi szafkami.</p>
           </article>
         </div>

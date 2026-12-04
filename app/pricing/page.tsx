@@ -9,7 +9,6 @@ import {
 } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { addonPrice } from "@/lib/project-addons";
 
 const PENDING_CHECKOUT_KEY =
   "dreams_ai_pending_checkout";
@@ -325,7 +324,7 @@ export default function PricingPage() {
 
         <section className="mt-10 rounded-3xl border border-white/10 bg-white/[0.04] p-6 sm:p-8">
           <h2 className="text-2xl font-bold">Dodatki kupujesz do wybranej kuchni</h2>
-          <p className="mt-3 text-gray-300">Po zapisaniu wizualizacji możesz odblokować kosztorys za {addonPrice("estimate")}. Dla standardowej zabudowy po zakupie kosztorysu dostępny jest pakiet formatek i okuć za dodatkowe {addonPrice("workshop")}.</p>
+          <p className="mt-3 text-gray-300">Po zapisaniu wizualizacji możesz odblokować kosztorys w panelu projektu. Dla standardowej zabudowy po odblokowaniu kosztorysu dostępny jest pakiet formatek i okuć.</p>
           <p className="mt-2 text-gray-300">139,97 zł łącznie za pakiet START, kosztorys i zestaw do samodzielnego montażu jednej kuchni.</p>
         </section>
 
