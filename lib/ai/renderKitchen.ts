@@ -1,3 +1,4 @@
+import { kitchenImageModel } from "@/lib/ai/imageModel";
 import OpenAI, {
   toFile,
 } from "openai";
@@ -793,7 +794,7 @@ export async function renderKitchen({
         const result =
           await openai.images.edit({
             model:
-              "gpt-image-1.5",
+              kitchenImageModel,
 
             image:
               imageFile,
@@ -811,8 +812,6 @@ Różnicuj wyłącznie rozwiązanie zabudowy kuchennej zgodnie z projektem.`,
             quality:
               "high",
 
-            input_fidelity:
-              "high",
           });
 
         const rawImage =
@@ -876,7 +875,7 @@ Różnicuj wyłącznie rozwiązanie zabudowy kuchennej zgodnie z projektem.`,
       const result =
         await openai.images.edit({
           model:
-            "gpt-image-1.5",
+            kitchenImageModel,
 
           image:
             imageFile,
@@ -889,8 +888,6 @@ Różnicuj wyłącznie rozwiązanie zabudowy kuchennej zgodnie z projektem.`,
           quality:
             "high",
 
-          input_fidelity:
-            "high",
         });
 
       const rawImage =
@@ -963,7 +960,7 @@ ZASADY SPÓJNOŚCI:
               const result =
                 await openai.images.generate({
                   model:
-                    "gpt-image-1",
+                    kitchenImageModel,
 
                   prompt:
                     variantPrompt,

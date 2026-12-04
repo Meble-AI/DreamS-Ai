@@ -1,6 +1,7 @@
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
+import { kitchenImageModel } from "@/lib/ai/imageModel";
 import OpenAI, {
   toFile,
 } from "openai";
@@ -508,7 +509,7 @@ UJĘCIE DODATKOWE 3:
               await openai.images
                 .edit({
                   model:
-                    "gpt-image-1.5",
+                    kitchenImageModel,
 
                   image:
                     angleFile,
@@ -519,8 +520,6 @@ UJĘCIE DODATKOWE 3:
                   quality:
                     "high",
 
-                  input_fidelity:
-                    "high",
 
                   prompt: `
 EDYCJA / ZMIANA KADRU ISTNIEJĄCEJ WIZUALIZACJI.
