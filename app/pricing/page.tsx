@@ -5,9 +5,11 @@ import {
   useEffect,
   useRef,
   useState,
+  Suspense,
 } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { addonPrice } from "@/lib/project-addons";
 
 const PENDING_CHECKOUT_KEY =
   "dreams_ai_pending_checkout";
@@ -59,458 +61,129 @@ const plans = [
 export default function PricingPage() {
   const router = useRouter();
 
-  const [loadingPlan, setLoadingPlan] =
-    useState<string | null>(null);
+  const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
+  const [checkoutError, setCheckoutError] = useState("");
+  const checkoutInProgress = useRef(false);
 
-  const resumedCheckout =
-    useRef(false);
+  const checkout = useCallback(async (priceId: string, planName: string) => {
+    if (checkoutInProgress.current) return;
+    setCheckoutError("");
 
-  function savePendingCheckout(
-    priceId: string,
-    planName: string
-  ) {
-    const pendingCheckout: PendingCheckout = {
-      priceId,
-      planName,
-    };
-
-    localStorage.setItem(
-      PENDING_CHECKOUT_KEY,
-      JSON.stringify(pendingCheckout)
-    );
-  }
-
-  const createStripeCheckout =
-    useCallback(
-      async (
-        priceId: string,
-        planName: string,
-        accessToken: string,
-        allowRefresh = true
-      ): Promise<boolean> => {
-        try {
-          setLoadingPlan(planName);
-
-          const res =
-            await fetch(
-              "/api/checkout",
-              {
-                method:
-                  "POST",
-
-                headers: {
-                  "Content-Type":
-                    "application/json",
-
-                  Authorization:
-                    `Bearer ${accessToken}`,
-                },
-
-                body:
-                  JSON.stringify({
-                    priceId,
-                    planName,
-                  }),
-              }
-            );
-
-          let data: {
-            url?: string;
-            error?: string;
-          } = {};
-
-          try {
-            data =
-              await res.json();
-          } catch {
-            alert(
-              "Serwer zwrócił nieprawidłową odpowiedź. Spróbuj ponownie."
-            );
-
-            return false;
-          }
-
-          /*
-            Jeżeli token wygasł, najpierw odświeżamy
-            sesję po cichu i ponawiamy płatność.
-            Nie przekierowujemy od razu do logowania.
-          */
-          if (
-            res.status === 401 &&
-            allowRefresh
-          ) {
-            const {
-              data:
-                refreshData,
-              error:
-                refreshError,
-            } =
-              await supabase
-                .auth
-                .refreshSession();
-
-            const refreshedToken =
-              refreshData
-                .session
-                ?.access_token;
-
-            if (
-              !refreshError &&
-              refreshedToken
-            ) {
-              return await createStripeCheckout(
-                priceId,
-                planName,
-                refreshedToken,
-                false
-              );
-            }
-          }
-
-          if (
-            res.status === 401
-          ) {
-            savePendingCheckout(
-              priceId,
-              planName
-            );
-
-            alert(
-              data.error ||
-              "Sesja logowania wygasła. Zaloguj się ponownie, a wybrany pakiet zostanie zachowany."
-            );
-
-            router.push(
-              `/login?redirect=${encodeURIComponent(
-                "/pricing?resumeCheckout=1"
-              )}`
-            );
-
-            return false;
-          }
-
-          if (!res.ok) {
-            alert(
-              data.error ||
-              "Nie udało się rozpocząć płatności."
-            );
-
-            return false;
-          }
-
-          if (!data.url) {
-            alert(
-              "Stripe nie zwrócił adresu płatności."
-            );
-
-            return false;
-          }
-
-          localStorage.removeItem(
-            PENDING_CHECKOUT_KEY
-          );
-
-          window.location.assign(
-            data.url
-          );
-
-          return true;
-
-        } catch (
-          err
-        ) {
-          console.error(
-            "CHECKOUT ERROR:",
-            err
-          );
-
-          alert(
-            "Wystąpił błąd podczas uruchamiania płatności."
-          );
-
-          return false;
-
-        } finally {
-          setLoadingPlan(
-            null
-          );
-        }
-      },
-      [router]
-    );
-
-  async function checkout(
-    priceId: string,
-    planName: string
-  ) {
     if (!priceId) {
-      alert(
-        "Brak Stripe Price ID. Sprawdź zmienne środowiskowe."
-      );
-
+      setCheckoutError("Zakup tego pakietu jest chwilowo niedostępny. Spróbuj ponownie później.");
       return;
     }
 
+    checkoutInProgress.current = true;
+    setLoadingPlan(planName);
+    let leavingPage = false;
+
+    function continueAfterLogin() {
+      localStorage.setItem(PENDING_CHECKOUT_KEY, JSON.stringify({ priceId, planName }));
+      router.push(`/login?redirect=${encodeURIComponent("/pricing?resumeCheckout=1")}`);
+    }
+
+    function requestCheckout(token: string) {
+      return fetch("/api/checkout", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ priceId, planName }),
+        signal: AbortSignal.timeout(20000),
+      });
+    }
+
     try {
-      setLoadingPlan(
-        planName
-      );
-
-      /*
-        Najpierw odświeżamy sesję. Dzięki temu
-        do API trafia aktualny token, a nie token
-        zapisany wcześniej w przeglądarce.
-      */
-      const {
-        data:
-          refreshData,
-        error:
-          refreshError,
-      } =
-        await supabase
-          .auth
-          .refreshSession();
-
-      let session =
-        refreshData.session;
-
-      if (
-        refreshError ||
-        !session
-      ) {
-        const {
-          data:
-            sessionData,
-          error:
-            sessionError,
-        } =
-          await supabase
-            .auth
-            .getSession();
-
-        if (
-          sessionError ||
-          !sessionData.session
-        ) {
-          savePendingCheckout(
-            priceId,
-            planName
-          );
-
-          router.push(
-            `/login?redirect=${encodeURIComponent(
-              "/pricing?resumeCheckout=1"
-            )}`
-          );
-
-          return;
-        }
-
-        session =
-          sessionData.session;
-      }
-
-      if (
-        !session.access_token ||
-        !session.user
-      ) {
-        savePendingCheckout(
-          priceId,
-          planName
-        );
-
-        router.push(
-          `/login?redirect=${encodeURIComponent(
-            "/pricing?resumeCheckout=1"
-          )}`
-        );
-
+      const { data: { session }, error } = await supabase.auth.getSession();
+      if (error && error.name !== "AuthSessionMissingError") throw error;
+      if (!session) {
+        continueAfterLogin();
         return;
       }
 
-      await createStripeCheckout(
-        priceId,
-        planName,
-        session.access_token
-      );
+      let response = await requestCheckout(session.access_token);
+      if (response.status === 401) {
+        const { data: { session: refreshed }, error: refreshError } = await supabase.auth.refreshSession();
+        if (refreshError?.name === "AuthRetryableFetchError") throw refreshError;
+        if (refreshed) response = await requestCheckout(refreshed.access_token);
+      }
+      if (response.status === 401) {
+        continueAfterLogin();
+        return;
+      }
 
-    } catch (
-      err
-    ) {
-      console.error(
-        "SESSION CHECK ERROR:",
-        err
-      );
+      const data: { url?: string; error?: string } = await response.json();
+      if (!response.ok || !data.url) {
+        setCheckoutError(data.error || "Nie udało się otworzyć płatności. Spróbuj ponownie.");
+        return;
+      }
 
-      alert(
-        "Nie udało się sprawdzić konta użytkownika."
-      );
-
+      localStorage.removeItem(PENDING_CHECKOUT_KEY);
+      window.location.assign(data.url);
+      leavingPage = true;
+    } catch (error) {
+      console.error("CHECKOUT ERROR:", error);
+      setCheckoutError("Nie udało się połączyć z płatnościami. Spróbuj ponownie.");
     } finally {
-      setLoadingPlan(
-        null
-      );
+      if (!leavingPage) {
+        checkoutInProgress.current = false;
+        setLoadingPlan(null);
+      }
     }
-  }
+  }, [router]);
 
   useEffect(() => {
-    async function resumePendingCheckout() {
-      if (resumedCheckout.current) {
-        return;
-      }
-
-      const params =
-        new URLSearchParams(
-          window.location.search
-        );
-
-      const shouldResume =
-        params.get(
-          "resumeCheckout"
-        ) === "1";
-
-      // Nie uruchamiamy płatności automatycznie
-      // podczas zwykłego wejścia na cennik.
-      if (!shouldResume) {
-        return;
-      }
-
-      const savedCheckout =
-        localStorage.getItem(
-          PENDING_CHECKOUT_KEY
-        );
-
-      if (!savedCheckout) {
-        window.history.replaceState(
-          {},
-          "",
-          "/pricing"
-        );
-
-        return;
-      }
-
-      let pendingCheckout:
-        | PendingCheckout
-        | undefined;
-
-      try {
-        pendingCheckout =
-          JSON.parse(
-            savedCheckout
-          );
-      } catch {
-        localStorage.removeItem(
-          PENDING_CHECKOUT_KEY
-        );
-
-        window.history.replaceState(
-          {},
-          "",
-          "/pricing"
-        );
-
-        return;
-      }
-
-      if (
-        !pendingCheckout?.priceId ||
-        !pendingCheckout?.planName
-      ) {
-        localStorage.removeItem(
-          PENDING_CHECKOUT_KEY
-        );
-
-        window.history.replaceState(
-          {},
-          "",
-          "/pricing"
-        );
-
-        return;
-      }
-
-      const {
-        data:
-          refreshData,
-        error:
-          refreshError,
-      } =
-        await supabase
-          .auth
-          .refreshSession();
-
-      let session =
-        refreshData.session;
-
-      if (
-        refreshError ||
-        !session
-      ) {
-        const {
-          data:
-            sessionData,
-          error:
-            sessionError,
-        } =
-          await supabase
-            .auth
-            .getSession();
-
-        if (
-          sessionError ||
-          !sessionData.session
-        ) {
-          window.location.href =
-            `/login?redirect=${encodeURIComponent(
-              "/pricing?resumeCheckout=1"
-            )}`;
-
-          return;
-        }
-
-        session =
-          sessionData.session;
-      }
-
-      if (
-        !session.access_token ||
-        !session.user
-      ) {
-        window.location.href =
-          `/login?redirect=${encodeURIComponent(
-            "/pricing?resumeCheckout=1"
-          )}`;
-
-        return;
-      }
-
-      resumedCheckout.current =
-        true;
-
-      // Usuwamy parametr z adresu, aby odświeżenie
-      // strony nie uruchamiało checkoutu ponownie.
-      window.history.replaceState(
-        {},
-        "",
-        "/pricing"
-      );
-
-      await createStripeCheckout(
-        pendingCheckout.priceId,
-        pendingCheckout.planName,
-        session.access_token
-      );
+    function restorePurchaseButtons(event: PageTransitionEvent) {
+      if (!event.persisted) return;
+      checkoutInProgress.current = false;
+      setLoadingPlan(null);
     }
 
-    resumePendingCheckout();
-  }, [createStripeCheckout]);
+    window.addEventListener("pageshow", restorePurchaseButtons);
+    return () => window.removeEventListener("pageshow", restorePurchaseButtons);
+  }, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("resumeCheckout") !== "1") return;
+
+    const resumeTimer = window.setTimeout(() => {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("resumeCheckout");
+      window.history.replaceState(null, "", url);
+      try {
+        const saved = localStorage.getItem(PENDING_CHECKOUT_KEY);
+        if (!saved) return;
+
+        const pending: PendingCheckout | null = JSON.parse(saved);
+        const plan = plans.find(({ priceId, name }) => priceId && priceId === pending?.priceId && name === pending.planName);
+        if (plan) {
+          void checkout(plan.priceId, plan.name);
+        } else {
+          localStorage.removeItem(PENDING_CHECKOUT_KEY);
+          setCheckoutError("Wybierz pakiet ponownie, aby rozpocząć płatność.");
+        }
+      } catch {
+        setCheckoutError("Wybierz pakiet ponownie, aby rozpocząć płatność.");
+      }
+    }, 0);
+    return () => window.clearTimeout(resumeTimer);
+  }, [checkout]);
 
   return (
     <main className="relative min-h-screen overflow-hidden bg-[#07090d] px-4 py-16 text-white sm:px-6 lg:px-8">
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_15%_10%,rgba(216,170,76,0.14),transparent_28%),radial-gradient(circle_at_85%_85%,rgba(59,130,246,0.08),transparent_24%)]" />
 
       <div className="relative z-10 mx-auto max-w-7xl">
+        {checkoutError && (
+          <p role="alert" className="fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-lg items-center justify-between gap-4 rounded-xl border border-red-400/40 bg-[#2b1519] p-4 text-red-100 shadow-xl">
+            <span>{checkoutError}</span>
+            <button type="button" onClick={() => setCheckoutError("")} aria-label="Zamknij komunikat" className="shrink-0 rounded px-2 py-1 text-xl">×</button>
+          </p>
+        )}
+        <Suspense fallback={null}><CancelledPaymentNotice /></Suspense>
         <div className="mx-auto max-w-3xl text-center">
           <div className="inline-flex items-center gap-3 rounded-full border border-[#d8aa4c]/25 bg-[#d8aa4c]/10 px-5 py-3 text-sm font-semibold text-[#f0c56e]">
             <span className="h-2.5 w-2.5 rounded-full bg-[#f0c56e] shadow-[0_0_16px_rgba(240,197,110,0.8)]" />
@@ -609,7 +282,7 @@ export default function PricingPage() {
                     "2 poprawki do każdego projektu",
                     "Historia wersji projektu",
                     "Pobieranie wizualizacji",
-                    "Szacunkowa wycena",
+                    "Kontakt do DreamS Meble",
                   ].map((feature) => (
                     <div
                       key={feature}
@@ -642,13 +315,19 @@ export default function PricingPage() {
                   }`}
                 >
                   {isLoading
-                    ? "Sprawdzanie konta..."
+                    ? "Przygotowujemy płatność..."
                     : "Kup pakiet"}
                 </button>
               </div>
             );
           })}
         </div>
+
+        <section className="mt-10 rounded-3xl border border-white/10 bg-white/[0.04] p-6 sm:p-8">
+          <h2 className="text-2xl font-bold">Dodatki kupujesz do wybranej kuchni</h2>
+          <p className="mt-3 text-gray-300">Po zapisaniu wizualizacji możesz odblokować kosztorys za {addonPrice("estimate")}. Dla standardowej zabudowy po zakupie kosztorysu dostępny jest pakiet formatek i okuć za dodatkowe {addonPrice("workshop")}.</p>
+          <p className="mt-2 text-gray-300">139,97 zł łącznie za pakiet START, kosztorys i zestaw do samodzielnego montażu jednej kuchni.</p>
+        </section>
 
         <section className="mt-20 rounded-[32px] border border-white/10 bg-[#0c1016] p-6 sm:p-8">
           <div className="grid gap-8 lg:grid-cols-[1.1fr_1fr] lg:items-center">
@@ -747,5 +426,16 @@ export default function PricingPage() {
         </section>
       </div>
     </main>
+  );
+}
+
+function CancelledPaymentNotice() {
+  const params = useSearchParams();
+  if (params.get("payment") !== "cancelled") return null;
+
+  return (
+    <p role="status" className="mb-6 rounded-xl border border-[#d8aa4c]/25 bg-[#d8aa4c]/10 p-4 text-[#f5ddb0]">
+      Wrócono z płatności do cennika. Możesz ponownie wybrać pakiet.
+    </p>
   );
 }

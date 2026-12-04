@@ -184,6 +184,9 @@ async function processPaidSession(
     Stripe.Checkout.Session
 ) {
 
+  // Project add-ons are verified against their own Stripe receipts and do not grant render credits.
+  if (session.metadata?.dreams_addon === "estimate" || session.metadata?.dreams_addon === "workshop") return;
+
   console.log(
     "PROCESSING SESSION:",
     session.id

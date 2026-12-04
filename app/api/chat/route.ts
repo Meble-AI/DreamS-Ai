@@ -604,202 +604,6 @@ function enforceBasicKitchenLogic(
   return design;
 }
 
-function calculateFurnitureEstimate(
-  design: KitchenDesign
-) {
-
-  const text =
-    JSON.stringify(
-      design
-    ).toLowerCase();
-
-  const modules =
-    design.modules || [];
-
-  const moduleQuantity =
-    modules.reduce(
-      (
-        total,
-        module
-      ) =>
-        total +
-        Math.max(
-          1,
-          Number(
-            module.quantity || 1
-          )
-        ),
-      0
-    );
-
-  let netto =
-    6500;
-
-  netto +=
-    moduleQuantity * 720;
-
-  const tallModules =
-    modules.reduce(
-      (
-        total,
-        module
-      ) => {
-
-        const moduleText =
-          JSON.stringify(
-            module
-          ).toLowerCase();
-
-        const isTall =
-          moduleText.includes(
-            "słupek"
-          ) ||
-          moduleText.includes(
-            "slupek"
-          ) ||
-          moduleText.includes(
-            "wysok"
-          ) ||
-          moduleText.includes(
-            "lodów"
-          ) ||
-          moduleText.includes(
-            "lodow"
-          );
-
-        return total +
-          (
-            isTall
-              ? Math.max(
-                  1,
-                  Number(
-                    module.quantity || 1
-                  )
-                )
-              : 0
-          );
-      },
-      0
-    );
-
-  netto +=
-    tallModules * 550;
-
-  if (
-    design.island?.included
-  ) {
-    netto +=
-      2800;
-  }
-
-  if (
-    text.includes(
-      "cargo"
-    )
-  ) {
-    netto +=
-      900;
-  }
-
-  if (
-    text.includes(
-      "led"
-    )
-  ) {
-    netto +=
-      600;
-  }
-
-  if (
-    text.includes(
-      "akryl"
-    )
-  ) {
-    netto +=
-      1400;
-  }
-
-  if (
-    text.includes(
-      "lakier"
-    )
-  ) {
-    netto +=
-      1800;
-  }
-
-  if (
-    text.includes(
-      "fornir"
-    )
-  ) {
-    netto +=
-      2200;
-  }
-
-  if (
-    text.includes(
-      "spiek"
-    )
-  ) {
-    netto +=
-      3500;
-  }
-
-  if (
-    text.includes(
-      "kamień"
-    ) ||
-    text.includes(
-      "kamien"
-    ) ||
-    text.includes(
-      "kwarc"
-    )
-  ) {
-    netto +=
-      3000;
-  }
-
-  if (
-    text.includes(
-      "servo"
-    ) ||
-    text.includes(
-      "tip-on"
-    ) ||
-    text.includes(
-      "tip on"
-    )
-  ) {
-    netto +=
-      1200;
-  }
-
-  netto =
-    Math.max(
-      netto,
-      7500
-    );
-
-  netto =
-    Math.round(
-      netto / 100
-    ) * 100;
-
-  const brutto =
-    Math.round(
-      (
-        netto * 1.08
-      ) / 100
-    ) * 100;
-
-  return {
-    netto,
-    brutto,
-  };
-}
-
 function createLegacyMemoryAliases(
   memory: ProjectMemory
 ) {
@@ -850,10 +654,6 @@ function createLegacyMemoryAliases(
 function createProjectReply(
   design: KitchenDesign,
   versionNumber: number,
-  estimate: {
-    netto: number;
-    brutto: number;
-  },
   isCorrection: boolean,
   correctionRequest: string
 ): string {
@@ -924,12 +724,6 @@ ${design.island.included ? "TAK" : "NIE"}
 OPIS:
 ${design.summary}
 
-SZACUNKOWA WYCENA:
-NETTO: ${estimate.netto} zł
-BRUTTO: ${estimate.brutto} zł
-
-AGD wyceniane osobno.
-Wycena jest orientacyjna i wymaga pomiaru oraz dokładnej specyfikacji.
 ${questions}
 
 Możesz teraz opisać kolejną poprawkę.
@@ -1543,16 +1337,10 @@ export async function POST(
     const floorPlan =
       null;
 
-    const estimate =
-      calculateFurnitureEstimate(
-        correctedDesign
-      );
-
     const reply =
       createProjectReply(
         correctedDesign,
         memory.version_number,
-        estimate,
         isCorrection,
         correctionRequest
       );
@@ -1580,8 +1368,6 @@ export async function POST(
       validation,
 
       furniturePlan,
-
-      estimate,
 
       versionNumber:
         memory.version_number,
