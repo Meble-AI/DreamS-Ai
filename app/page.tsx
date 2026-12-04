@@ -33,7 +33,7 @@ export default function Home() {
           <figure className="mt-9 md:mt-12">
             <HeroConfigurator />
             <figcaption className="mt-4 text-sm text-gray-400">
-              Przeciągnij suwak, aby porównać rysunek techniczny z ilustracją, albo wybierz inne wykończenie.
+              Przeciągnij suwak, aby porównać przykładową fotorealistyczną wizualizację z poglądowym rysunkiem technicznym.
             </figcaption>
           </figure>
         </div>
