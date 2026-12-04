@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { planBoardCuts, sheetSettings, type SheetPart } from "@/lib/board-cut-plan";
 import { hingedFrontCount } from "@/lib/cabinet-fronts";
 import { pricing } from "@/lib/pricing";
 import type { KitchenDesign, KitchenModule } from "@/lib/ai/designKitchen";
@@ -95,11 +96,14 @@ export async function kitchenWorkbook(cabinets: Module[], design: KitchenDesign,
       ["Plecy", "Dolne nakładane 3 mm, wiszące HDF 3 mm wpuszczane od tyłu na listwy. Dobierz mocowanie do systemu."],
       ["Fronty", "Układ nakładany, szczeliny 3 mm. Zweryfikuj nakładanie i wiercenia w instrukcji wybranych zawiasów."],
       ["Zakres montażu", "Przed rozkrojem sprawdź szczeliny przy ścianach, blaty, cokoły i panele na rzeczywistym pomiarze. Dobierz kotwy do podłoża i obciążenia."],
-      ["Wymiary cięcia", "Wymiary nominalne elementów po oklejeniu. Uzgodnij kompensację grubości ABS z zakładem rozkroju."],
+      ["Wymiary cięcia", "Wymiary nominalne po oklejeniu. Przed przekazaniem zamówienia ustal kompensację grubości ABS i potwierdź wymiar surowej formatki."],
+      ["Rozkrój płyt", `Układ pasowy dla orientacyjnej płyty ${sheetSettings.length} × ${sheetSettings.width} mm, rzaz ${sheetSettings.kerf} mm, margines ${sheetSettings.trim} mm z każdej strony. Zweryfikuj format każdej płyty i HDF z dostawcą.`],
+      ["Współrzędne", "X liczony wzdłuż długości płyty, Y wzdłuż szerokości, od tego samego narożnika. Najpierw rozdziel pasy wzdłuż długości, potem skróć pasy na formatki. Zachowano orientację dekoru przez brak obrotu elementów."],
     ]);
 
     const parts = book.addWorksheet("Formatki");
-    parts.addRow(["Szafka", "Element", "Materiał", "Długość mm", "Szerokość mm", "Grubość mm", "Szt.", "Okleina"]);
+    parts.addRow(["Szafka", "Element", "Materiał", "Długość mm", "Szerokość mm", "Grubość mm", "Szt.", "Okleina", "ID formatki"]);
+    const cutParts: SheetPart[] = [];
     const hardware = book.addWorksheet("Okucia");
     hardware.addRow(["Szafka", "Okucie", "Szt.", "Specyfikacja"]);
     cabinets.forEach(({ width_mm: w, height_mm: h, depth_mm: d, quantity: q, category }, index) => {
@@ -116,8 +120,14 @@ export async function kitchenWorkbook(cabinets: Module[], design: KitchenDesign,
         [cabinet, "Plecy", "HDF", wall ? h - 36 : h, wall ? insideW : w, 3, q, "—"],
         [cabinet, "Front", front || "Płyta frontowa", h - 3, (w - 3 * doorCount) / doorCount, 18, doorCount * q, "4 krawędzie"],
       ];
-      if (wall) partRows.push([cabinet, "Listwy pod plecy", "Płyta korpusowa", insideW, 60, 18, 2 * q, "—"]);
-      parts.addRows(partRows);
+      if (wall) partRows.push([cabinet, "Listwy pod plecy", carcass, insideW, 60, 18, 2 * q, "—"]);
+      partRows.forEach((row, partIndex) => {
+        const [cabinetId, name, material, length, width, boardThickness, quantity, edging] = row;
+        const id = `${cabinetId}-${partIndex + 1}`;
+        const group = name === "Front" ? "Fronty" : name === "Plecy" ? "Plecy" : "Korpus";
+        cutParts.push({ id, cabinet: cabinetId, name, group, material, length, width, thickness: boardThickness, quantity, edging });
+        parts.addRow([...row, id]);
+      });
       const hardwareRows: Hardware[] = [
         [cabinet, "Zawias puszkowy z prowadnikiem", hingeCount * doorCount * q, "Do frontów nakładanych, dobierz wg ciężaru i tabeli producenta"],
         [cabinet, "Uchwyt z mocowaniem", doorCount * q, "Rozstaw według wybranego modelu"],
@@ -127,10 +137,40 @@ export async function kitchenWorkbook(cabinets: Module[], design: KitchenDesign,
       if (wall) {
         hardwareRows.push([cabinet, "Komplet zawieszek L/P", q, "Razem z kompatybilną listwą montażową i kotwami dobranymi do ściany"]);
       } else {
-        hardwareRows.push([cabinet, "Regulowana nóżka i klipsy cokołu", 4 * q, "Wysokość zgodna z pomiarem, klipsy od strony cokołu"]);
+        hardwareRows.push(
+          [cabinet, "Regulowana nóżka", 4 * q, "Wysokość zgodna z projektem cokołu"],
+          [cabinet, "Klips cokołu", 2 * q, "Po jednym na każdą przednią nóżkę w standardowym wariancie"],
+        );
       }
       hardware.addRows(hardwareRows);
     });
+
+    const cutPlan = planBoardCuts(cutParts);
+    const stock = book.addWorksheet("Płyty");
+    stock.addRow(["Płyta", "Materiał", "Grupa", "Grubość mm", "Długość mm", "Szerokość mm", "Formatek", "Wykorzystanie"]);
+    const cuts = book.addWorksheet("Rozkrój");
+    cuts.addRow(["Płyta", "Element", "ID sztuki", "Szafka", "Pas", "X mm", "Y mm", "Długość mm", "Szerokość mm", "Okleina"]);
+
+    cutPlan.sheets.forEach((sheet, index) => {
+      const sheetId = index + 1;
+      const usedArea = sheet.placements.reduce((total, { part }) => total + part.length * part.width, 0);
+      stock.addRow([
+        sheetId, sheet.stock.material, sheet.stock.group, sheet.stock.thickness,
+        sheetSettings.length, sheetSettings.width, sheet.placements.length,
+        usedArea / (sheetSettings.length * sheetSettings.width),
+      ]).getCell(8).numFmt = "0.0%";
+      sheet.placements.forEach(({ part, copy, strip, x, y }) => {
+        cuts.addRow([
+          sheetId, part.name, `${part.id}/${copy}`, part.cabinet, strip, x, y, part.length, part.width, part.edging,
+        ]);
+      });
+    });
+
+    if (cutPlan.unplaced.length) {
+      const oversized = book.addWorksheet("Poza formatem płyty");
+      oversized.addRow(["ID", "Element", "Długość mm", "Szerokość mm", "Szt."]);
+      cutPlan.unplaced.forEach((part) => oversized.addRow([part.id, part.name, part.length, part.width, part.quantity]));
+    }
   }
 
   for (const sheet of book.worksheets) {
