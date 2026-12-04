@@ -4107,7 +4107,7 @@ try {
                 text-[#f0c56e]
               "
             >
-              kontakt@dreamsai.pl
+              biuro@dreams-meble.pl
             </div>
 
           </div>
@@ -6596,7 +6596,7 @@ try {
                       text-gray-300
                     "
                   >
-                    Wyślij nam swoją wizualizację, aby omówić pomiar, materiały i montaż. Kontakt: kontakt@dreamsai.pl.
+                    Wyślij nam swoją wizualizację, aby omówić pomiar, materiały i montaż. Kontakt: biuro@dreams-meble.pl.
                   </p>
 
                   <button
@@ -7831,7 +7831,7 @@ try {
               <div role="alert" className="mt-4 text-sm text-red-300">
                 <p>{orderError}</p>
                 <a className="mt-2 inline-block underline" href={
-                  `mailto:kontakt@dreamsai.pl?subject=${encodeURIComponent("Zapytanie o realizację projektu DreamS AI")}&body=${encodeURIComponent([
+                  `mailto:biuro@dreams-meble.pl?subject=${encodeURIComponent("Zapytanie o realizację projektu DreamS AI")}&body=${encodeURIComponent([
                     `ID projektu: ${projectId || "nie zapisano"}`,
                     `Klient: ${name}`,
                     `E-mail: ${email}`,

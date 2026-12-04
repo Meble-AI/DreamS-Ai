@@ -111,7 +111,7 @@ export default function Home() {
             <p className="mt-3 text-gray-300">Po kosztorysie możesz dokupić formatki i okucia dla projektów ze standardowymi szafkami.</p>
           </article>
         </div>
-        <p className="mt-5 text-gray-300">Zainteresowany wykonaniem przez DreamS Meble? <a href="mailto:kontakt@dreamsai.pl" className="font-semibold text-[#f0c56e] underline">kontakt@dreamsai.pl</a></p>
+        <p className="mt-5 text-gray-300">Zainteresowany wykonaniem przez DreamS Meble? <a href="mailto:biuro@dreams-meble.pl" className="font-semibold text-[#f0c56e] underline">biuro@dreams-meble.pl</a></p>
       </section>
 
       <section id="scanner" className="bg-[#090c11] px-4 py-24 sm:px-6 lg:px-8 lg:py-32">

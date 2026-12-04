@@ -64,7 +64,7 @@ export async function kitchenWorkbook(cabinets: Module[], design: KitchenDesign,
     ["DreamS AI", workshop ? "Pakiet DIY" : "Kosztorys orientacyjny"],
     ["Wymiary", "Sprawdź na miejscu szerokość, wysokość, głębokość i kąty ścian."],
     ["Wycena", "Przedział orientacyjny w PLN. AGD, montaż, transport oraz prace instalacyjne wyceniane osobno."],
-    ["Kontakt", "DreamS Meble · kontakt@dreamsai.pl"],
+    ["Kontakt", "DreamS Meble · biuro@dreams-meble.pl"],
   ]);
   const schedule = book.addWorksheet("Szafki");
   schedule.addRow(["ID", "Nazwa", "Ściana", "Szer. mm", "Wys. mm", "Gł. mm", "Szt."]);

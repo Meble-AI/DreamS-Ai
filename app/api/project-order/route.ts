@@ -39,11 +39,11 @@ export async function POST(request: Request) {
 
     const apiKey = process.env.RESEND_API_KEY?.trim();
     const from = process.env.ORDER_EMAIL_FROM?.trim();
-    if (!apiKey || !from) return error("Wysyłka jest chwilowo niedostępna. Skontaktuj się z nami pod adresem kontakt@dreamsai.pl.", 503);
+    if (!apiKey || !from) return error("Wysyłka jest chwilowo niedostępna. Skontaktuj się z nami pod adresem biuro@dreams-meble.pl.", 503);
 
     const payload = JSON.stringify({
       from,
-      to: [process.env.ORDER_EMAIL_TO?.trim() || "kontakt@dreamsai.pl"],
+      to: ["biuro@dreams-meble.pl"],
       reply_to: user.email,
       subject: `DreamS AI — zapytanie o realizację projektu ${projectId}`,
       text: [
@@ -73,10 +73,10 @@ export async function POST(request: Request) {
     const sent = await result.json().catch(() => null);
     if (!result.ok || typeof sent?.id !== "string") {
       console.error("PROJECT_ORDER_EMAIL provider status:", result.status);
-      return error("Nie udało się wysłać zapytania. Spróbuj ponownie lub napisz na kontakt@dreamsai.pl.", 502);
+      return error("Nie udało się wysłać zapytania. Spróbuj ponownie lub napisz na biuro@dreams-meble.pl.", 502);
     }
     return Response.json({ ok: true });
   } catch {
-    return error("Nie udało się wysłać zapytania. Spróbuj ponownie lub napisz na kontakt@dreamsai.pl.", 502);
+    return error("Nie udało się wysłać zapytania. Spróbuj ponownie lub napisz na biuro@dreams-meble.pl.", 502);
   }
 }
