@@ -33,7 +33,7 @@ export default function Home() {
           <figure className="mt-9 md:mt-12">
             <HeroConfigurator />
             <figcaption className="mt-4 text-sm text-gray-400">
-              Przeciągnij suwak, aby porównać przykładową fotorealistyczną wizualizację z poglądowym rysunkiem technicznym.
+              Przeciągnij suwak, aby porównać przykładową fotorealistyczną wizualizację z poglądowym rysunkiem technicznym. Zmień wykończenie, korzystając z przycisków pod podglądem.
             </figcaption>
           </figure>
         </div>
@@ -80,7 +80,7 @@ export default function Home() {
               </div>
             </div>
             <div className="relative overflow-hidden rounded-[32px] border border-[#d8aa4c]/25 bg-[#0c1016]">
-              <img src="/scanner-preview.jpg" alt="Przykładowa wizualizacja DreamS AI" className="h-[360px] w-full object-cover sm:h-[460px]" />
+              <Image src="/dreams-kitchen-sage.webp" alt="Fotorealistyczna wizualizacja kuchni z szałwiowymi frontami" width={800} height={480} sizes="(min-width: 1024px) 50vw, 100vw" className="h-[360px] w-full object-cover sm:h-[460px]" />
               <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/70 to-transparent p-7 pt-24">
                 <div className="text-sm font-bold uppercase tracking-[0.2em] text-[#d8aa4c]">DreamS AI</div>
                 <div className="mt-2 text-2xl font-black">Realistyczna koncepcja do dalszych poprawek</div>
@@ -130,7 +130,7 @@ export default function Home() {
           <div className="relative">
             <div className="absolute -inset-4 rounded-[36px] bg-[#d8aa4c]/10 blur-3xl" />
             <div className="relative overflow-hidden rounded-[32px] border border-white/10 bg-white/[0.03] p-3 shadow-2xl">
-              <img src="/scanner-preview.jpg" alt="Podgląd AI Room Scanner DreamS AI" className="w-full rounded-[24px] object-cover" />
+              <Image src="/dreams-kitchen-white.webp" alt="Przykładowa wizualizacja kuchni z białymi frontami i drewnianym blatem" width={800} height={480} sizes="(min-width: 1024px) 50vw, 100vw" className="w-full rounded-[24px] object-cover" />
             </div>
           </div>
         </div>

@@ -1,6 +1,14 @@
 "use client";
 import { useRef, useState, type CSSProperties, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent } from "react";
 
+const finishes = [
+  { label: "Grafit i marmur", image: "/dreams-kitchen-photoreal.webp", color: "#3b4047" },
+  { label: "Dąb i beton", image: "/dreams-kitchen-oak.webp", color: "#c9a070" },
+  { label: "Szałwia i mosiądz", image: "/dreams-kitchen-sage.webp", color: "#a6b895" },
+  { label: "Granat i czerń", image: "/dreams-kitchen-navy.webp", color: "#2d4262" },
+  { label: "Biel i dąb", image: "/dreams-kitchen-white.webp", color: "#f5f5f3" },
+];
+
 interface Mod { w: number; code: string; kind: string; mm: number }
 
 const LOWER: Mod[] = [
@@ -74,6 +82,7 @@ function hoodPath(x: number, w: number) {
 
 export default function HeroConfigurator() {
   const [pos, setPos] = useState(55);
+  const [finishIndex, setFinishIndex] = useState(0);
   const dragging = useRef(false);
   const box = useRef<HTMLDivElement>(null);
 
@@ -182,7 +191,7 @@ export default function HeroConfigurator() {
           </g>
 
           <image
-            href="/dreams-kitchen-photoreal.webp"
+            href={finishes[finishIndex].image}
             width={800}
             height={480}
             preserveAspectRatio="xMidYMid slice"
@@ -213,6 +222,23 @@ export default function HeroConfigurator() {
         </svg>
       </div>
 
+      <div role="group" aria-label="Wykończenie kuchni" className="flex flex-wrap gap-2 px-2 pb-1 pt-3">
+        {finishes.map((finish, index) => (
+          <button
+            key={finish.image}
+            type="button"
+            aria-pressed={finishIndex === index}
+            onClick={() => {
+              setFinishIndex(index);
+              setPos((current) => current < 15 ? 55 : current);
+            }}
+            className={`inline-flex min-h-10 items-center gap-2 rounded-full border px-3 text-xs font-semibold transition ${finishIndex === index ? "border-[#f4ca73] bg-[#d8aa4c]/15 text-white" : "border-white/15 bg-white/[0.04] text-gray-300 hover:border-white/40"}`}
+          >
+            <span aria-hidden="true" className="size-4 rounded-full border border-white/30" style={{ backgroundColor: finish.color }} />
+            {finish.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
