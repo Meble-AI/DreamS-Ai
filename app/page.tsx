@@ -1,7 +1,7 @@
-"use client";
-
 import Image from "next/image";
 import Link from "next/link";
+import HeroConfigurator from "@/components/HeroConfigurator";
+import "./studio-home.css";
 import { addonPrice } from "@/lib/project-addons";
 
 const goldButton = "inline-flex items-center justify-center rounded-2xl bg-gradient-to-r from-[#d8aa4c] to-[#f4ca73] px-8 py-5 text-lg font-bold text-black transition hover:scale-[1.02] hover:brightness-110";
@@ -9,44 +9,33 @@ const secondaryButton = "inline-flex items-center justify-center rounded-2xl bor
 
 export default function Home() {
   return (
-    <main className="overflow-hidden bg-[#07090d] text-white">
-      <section className="relative min-h-[calc(100vh-88px)] overflow-hidden">
-        <video autoPlay muted loop playsInline className="absolute inset-0 hidden h-full w-full object-cover opacity-35 md:block">
-          <source src="/kitchen.mp4" type="video/mp4" />
-        </video>
-        <div className="absolute inset-0 md:hidden">
-          <img src="/mobile-kitchen.jpg" alt="Nowoczesna kuchnia" className="h-full w-full object-cover opacity-35" />
-        </div>
-        <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(7,9,13,0.99)_0%,rgba(7,9,13,0.9)_45%,rgba(7,9,13,0.45)_100%)]" />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_70%_25%,rgba(216,170,76,0.16),transparent_38%)]" />
-
-        <div className="relative z-10 mx-auto flex min-h-[calc(100vh-88px)] max-w-7xl items-center px-4 py-16 sm:px-6 lg:px-8">
-          <div className="max-w-4xl">
-            <div className="inline-flex items-center gap-3 rounded-full border border-[#d8aa4c]/25 bg-[#d8aa4c]/10 px-5 py-3 backdrop-blur-xl">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#f0c56e] shadow-[0_0_18px_rgba(240,197,110,0.8)]" />
-              <span className="text-sm font-semibold text-[#f0c56e]">Projekt kuchni z pomocą sztucznej inteligencji</span>
-            </div>
-
-            <h1 className="mt-8 text-5xl font-black leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl">
-              Nie wyobrażaj sobie swojej kuchni.
-              <span className="mt-2 block bg-gradient-to-r from-white via-[#f5ddb0] to-[#d8aa4c] bg-clip-text text-transparent">Zobacz ją.</span>
+    <main className="studio-home overflow-hidden bg-[#07090d] text-white">
+      <section className="grain relative isolate overflow-hidden bg-[radial-gradient(ellipse_at_77%_8%,#2b2417,transparent_55%)]">
+        <div aria-hidden="true" className="studio-ruler pointer-events-none absolute inset-y-0 left-0 hidden w-3 md:block" />
+        <div className="relative mx-auto max-w-[1400px] px-5 pb-14 pt-10 md:px-10 md:pt-16">
+          <p className="font-mono-d flex items-center gap-3 text-xs uppercase tracking-[0.2em] text-[#f4ca73]">
+            <span aria-hidden="true" className="h-px w-8 bg-current" /> DreamS Meble · Chojnice · od 2019
+          </p>
+          <div className="mt-6 grid items-end gap-7 lg:grid-cols-12">
+            <h1 className="font-serif-d text-[clamp(2.85rem,7.3vw,6.8rem)] leading-[0.94] tracking-tight lg:col-span-8">
+              Nie wyobrażaj sobie kuchni.<br /><em className="text-gold-anim">Zobacz ją.</em>
             </h1>
-
-            <p className="mt-8 max-w-3xl text-lg leading-8 text-gray-300 sm:text-xl">
-              Dodaj zdjęcie lub rzut pomieszczenia, podaj wymiary i opisz swój pomysł. DreamS AI przygotuje realistyczną koncepcję kuchni, którą możesz dalej poprawiać przed podjęciem decyzji o zamówieniu mebli.
-            </p>
-
-            <div className="mt-10 flex flex-col gap-4 sm:flex-row">
-              <Link href="/login?redirect=%2Fdashboard" className={goldButton}>Zaprojektuj swoją kuchnię</Link>
-              <Link href="/#jak-to-dziala" className={secondaryButton}>Zobacz jak to działa</Link>
-            </div>
-
-            <div className="mt-10 flex flex-wrap gap-x-7 gap-y-3 text-sm text-gray-300">
-              <span>✓ Bez programu projektowego</span>
-              <span>✓ Możliwość wprowadzania poprawek</span>
-              <span>✓ Projekt do pobrania</span>
+            <div className="lg:col-span-4">
+              <p className="max-w-md leading-relaxed text-gray-300">
+                Dodaj zdjęcie lub rzut i odpowiedz na kilka pytań. Zobacz wizualizację swojej kuchni, a potem wybierz kosztorys, dokumentację do samodzielnego montażu lub realizację przez DreamS Meble.
+              </p>
+              <div className="mt-5 flex flex-wrap gap-3">
+                <Link href="/login?redirect=%2Fdashboard" className="btn-gold inline-flex rounded-2xl px-6 py-3.5 text-sm">Rozpocznij projekt <span aria-hidden="true" className="ml-2">→</span></Link>
+                <Link href="/#jak-to-dziala" className="btn-ghost inline-flex rounded-2xl px-6 py-3.5 text-sm">Jak to działa</Link>
+              </div>
             </div>
           </div>
+          <figure className="mt-9 md:mt-12">
+            <HeroConfigurator />
+            <figcaption className="mt-4 text-sm text-gray-400">
+              Przeciągnij suwak, aby porównać rysunek techniczny z ilustracją, albo wybierz inne wykończenie.
+            </figcaption>
+          </figure>
         </div>
       </section>
 
@@ -54,7 +43,7 @@ export default function Home() {
         <div className="mx-auto max-w-7xl">
           <div className="max-w-3xl">
             <div className="text-sm font-semibold uppercase tracking-[0.25em] text-[#d8aa4c]">Jak działa DreamS AI</div>
-            <h2 className="mt-4 text-4xl font-black tracking-tight sm:text-5xl">Od pustego pomieszczenia do wizji Twojej kuchni</h2>
+            <h2 className="mt-4 text-4xl font-serif-d tracking-tight sm:text-5xl">Od pustego pomieszczenia do wizji Twojej kuchni</h2>
             <p className="mt-5 text-lg leading-8 text-gray-400">Nie musisz znać programów do projektowania. Przekazujesz informacje o pomieszczeniu, a system prowadzi Cię przez kolejne etapy.</p>
           </div>
 
@@ -64,7 +53,7 @@ export default function Home() {
               { number: "02", title: "AI tworzy koncepcję", text: "DreamS AI analizuje przekazane dane i przygotowuje realistyczną wizualizację wnętrza." },
               { number: "03", title: "Poprawiaj i wybierz wariant", text: "Napisz, co chcesz zmienić. Twórz kolejne wersje, porównuj je i pobierz wybrany projekt." },
             ].map((step) => (
-              <div key={step.number} className="rounded-3xl border border-white/10 bg-gradient-to-br from-white/[0.05] to-transparent p-7">
+              <div key={step.number} className="hairline rounded-[1.75rem] p-7">
                 <div className="text-sm font-bold text-[#d8aa4c]">{step.number}</div>
                 <h3 className="mt-8 text-2xl font-bold">{step.title}</h3>
                 <p className="mt-4 leading-7 text-gray-400">{step.text}</p>
@@ -78,7 +67,7 @@ export default function Home() {
         <div className="mx-auto max-w-7xl">
           <div className="mx-auto max-w-3xl text-center">
             <div className="text-sm font-semibold uppercase tracking-[0.25em] text-[#d8aa4c]">Zobacz zanim zamówisz</div>
-            <h2 className="mt-4 text-4xl font-black tracking-tight sm:text-5xl">Sprawdź pomysł, zanim wydasz pieniądze na kuchnię</h2>
+            <h2 className="mt-4 text-4xl font-serif-d tracking-tight sm:text-5xl">Sprawdź pomysł, zanim wydasz pieniądze na kuchnię</h2>
             <p className="mt-5 text-lg leading-8 text-gray-400">Kolor frontów, układ zabudowy czy wyspa mogą wyglądać inaczej niż w wyobraźni. DreamS AI pomaga zobaczyć kierunek projektu wcześniej.</p>
           </div>
 
@@ -104,19 +93,19 @@ export default function Home() {
       </section>
 
       <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8" aria-labelledby="oferta">
-        <h2 id="oferta" className="text-3xl font-black sm:text-4xl">Od wizualizacji do wykonania kuchni</h2>
+        <h2 id="oferta" className="text-3xl font-serif-d sm:text-4xl">Od wizualizacji do wykonania kuchni</h2>
         <div className="mt-7 grid gap-4 md:grid-cols-3">
-          <article className="rounded-2xl border border-white/10 bg-white/[0.04] p-6">
+          <article className="hairline rounded-[1.75rem] p-6">
             <h3 className="text-xl font-bold">Wizualizacja</h3>
             <p className="mt-2 font-semibold text-[#f0c56e]">19,99 zł za jeden projekt</p>
             <p className="mt-3 text-gray-300">Odpowiedz na kilka pytań i otrzymaj fotorealistyczną wizualizację. DreamS Meble może wykonać kuchnię na wymiar.</p>
           </article>
-          <article className="rounded-2xl border border-white/10 bg-white/[0.04] p-6">
+          <article className="hairline rounded-[1.75rem] p-6">
             <h3 className="text-xl font-bold">Kosztorys</h3>
             <p className="mt-2 font-semibold text-[#f0c56e]">Dopłata {addonPrice("estimate")}</p>
             <p className="mt-3 text-gray-300">Pobierz Excel z orientacyjną ceną, zestawieniem szafek i szacunkowym zużyciem materiałów.</p>
           </article>
-          <article className="rounded-2xl border border-white/10 bg-white/[0.04] p-6">
+          <article className="hairline rounded-[1.75rem] p-6">
             <h3 className="text-xl font-bold">Samodzielny montaż</h3>
             <p className="mt-2 font-semibold text-[#f0c56e]">Dopłata {addonPrice("workshop")}</p>
             <p className="mt-3 text-gray-300">Po kosztorysie możesz dokupić formatki i okucia dla projektów ze standardowymi szafkami.</p>
@@ -129,7 +118,7 @@ export default function Home() {
         <div className="mx-auto grid max-w-7xl items-center gap-14 lg:grid-cols-2 lg:gap-20">
           <div>
             <div className="text-sm font-semibold uppercase tracking-[0.25em] text-[#d8aa4c]">AI Room Scanner</div>
-            <h2 className="mt-5 text-4xl font-black leading-tight tracking-tight sm:text-5xl">Dodaj zdjęcie.<span className="block text-gray-400">DreamS AI przeanalizuje pomieszczenie.</span></h2>
+            <h2 className="mt-5 text-4xl font-serif-d leading-tight tracking-tight sm:text-5xl">Dodaj zdjęcie.<span className="block text-gray-400">DreamS AI przeanalizuje pomieszczenie.</span></h2>
             <p className="mt-7 text-lg leading-8 text-gray-400">System wykorzystuje przekazane zdjęcie, rzut i informacje projektowe, aby rozpoznać układ pomieszczenia i przygotować koncepcję dopasowaną do dostępnej przestrzeni.</p>
             <div className="mt-10 space-y-4">
               {["Analiza układu pomieszczenia", "Uwzględnienie okien, drzwi i przejść", "Praca na podanych wymiarach", "Możliwość wprowadzania kolejnych poprawek", "Zapis historii wersji projektu"].map((item) => (
@@ -151,7 +140,7 @@ export default function Home() {
         <div className="mx-auto max-w-7xl">
           <div className="mx-auto max-w-3xl text-center">
             <div className="text-sm font-semibold uppercase tracking-[0.25em] text-[#d8aa4c]">Co otrzymujesz</div>
-            <h2 className="mt-4 text-4xl font-black tracking-tight sm:text-5xl">Jedno miejsce do rozwijania pomysłu na kuchnię</h2>
+            <h2 className="mt-4 text-4xl font-serif-d tracking-tight sm:text-5xl">Jedno miejsce do rozwijania pomysłu na kuchnię</h2>
           </div>
           <div className="mt-14 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
             {[
@@ -168,7 +157,7 @@ export default function Home() {
 
       <section className="bg-[#090c11] px-4 py-24 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-5xl">
-          <div className="text-center"><div className="text-sm font-semibold uppercase tracking-[0.25em] text-[#d8aa4c]">Najczęstsze pytania</div><h2 className="mt-4 text-4xl font-black tracking-tight sm:text-5xl">Zanim zaczniesz</h2></div>
+          <div className="text-center"><div className="text-sm font-semibold uppercase tracking-[0.25em] text-[#d8aa4c]">Najczęstsze pytania</div><h2 className="mt-4 text-4xl font-serif-d tracking-tight sm:text-5xl">Zanim zaczniesz</h2></div>
           <div className="mt-12 space-y-4">
             {[
               ["Czy muszę umieć projektować?", "Nie. DreamS AI jest przygotowane tak, aby przeprowadzić Cię przez proces na podstawie zdjęcia, wymiarów i opisu."],
@@ -186,7 +175,7 @@ export default function Home() {
         <div className="mx-auto max-w-7xl overflow-hidden rounded-[36px] border border-[#d8aa4c]/20 bg-[radial-gradient(circle_at_top_right,rgba(216,170,76,0.22),transparent_35%),linear-gradient(135deg,#11161d,#090c11)] px-6 py-16 text-center sm:px-10 lg:px-16">
           <div className="mx-auto max-w-3xl">
             <div className="text-sm font-semibold uppercase tracking-[0.25em] text-[#d8aa4c]">Twoja kuchnia może zacząć się tutaj</div>
-            <h2 className="mt-5 text-4xl font-black tracking-tight sm:text-5xl">Masz zdjęcie pomieszczenia? Zobacz, co możesz z niego stworzyć.</h2>
+            <h2 className="mt-5 text-4xl font-serif-d tracking-tight sm:text-5xl">Masz zdjęcie pomieszczenia? Zobacz, co możesz z niego stworzyć.</h2>
             <p className="mt-6 text-lg leading-8 text-gray-300">Załóż konto, wybierz pakiet i rozpocznij własny projekt w DreamS AI.</p>
             <div className="mt-9 flex flex-col justify-center gap-4 sm:flex-row"><Link href="/login?redirect=%2Fdashboard" className={goldButton}>Rozpocznij projekt</Link><Link href="/pricing" className={secondaryButton}>Zobacz pakiety</Link></div>
           </div>
