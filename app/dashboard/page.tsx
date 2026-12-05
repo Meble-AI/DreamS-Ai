@@ -1435,15 +1435,30 @@ try {
     setOrderSending(true);
     setOrderError("");
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) throw new Error("Zaloguj się ponownie, aby wysłać zapytanie.");
+      const sessionError = "Sesja wygasła. Zaloguj się ponownie, aby wysłać zapytanie.";
+      const refreshSession = async () => {
+        const { data, error } = await supabase.auth.refreshSession();
+        if (error?.name === "AuthRetryableFetchError") {
+          throw new Error("Nie udało się odświeżyć sesji. Spróbuj ponownie za chwilę.");
+        }
+        if (error || !data.session) throw new Error(sessionError);
+        return data.session;
+      };
+      const { data } = await supabase.auth.getSession();
+      const session = data.session ?? await refreshSession();
       const id = projectId || await saveProject(chat, projectMemory, getLatestGeneratedImage() || undefined, "Zapisany");
       if (!id) throw new Error("Najpierw zapisz projekt z wizualizacją.");
-      const response = await fetch("/api/project-order", {
+      const body = JSON.stringify({ projectId: id, name, phone, city, notes: orderMessage });
+      const submit = (token: string) => fetch("/api/project-order", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
-        body: JSON.stringify({ projectId: id, name, phone, city, notes: orderMessage }),
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body,
       });
+      let response = await submit(session.access_token);
+      if (response.status === 401 && data.session) {
+        response = await submit((await refreshSession()).access_token);
+      }
+      if (response.status === 401) throw new Error(sessionError);
       const result = await response.json().catch(() => null);
       if (!response.ok || !result?.ok) throw new Error(result?.error || "Nie udało się wysłać zapytania.");
       setOrderSent(true);

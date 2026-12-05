@@ -51,13 +51,7 @@ function normalizeSupabaseUrl(
   }
 }
 
-export function getServerClients() {
-
-  const stripeSecretKey =
-    cleanEnvironmentValue(
-      process.env.STRIPE_SECRET_KEY
-    );
-
+export function getSupabaseServerConfig() {
   const supabaseUrl =
     normalizeSupabaseUrl(
       process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -68,18 +62,30 @@ export function getServerClients() {
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
     );
 
-  if (!stripeSecretKey) {
-    throw new Error(
-      "Brak STRIPE_SECRET_KEY w zmiennych środowiskowych."
-    );
-  }
-
   if (
     !supabaseUrl ||
     !supabaseAnonKey
   ) {
     throw new Error(
       "Brak NEXT_PUBLIC_SUPABASE_URL lub NEXT_PUBLIC_SUPABASE_ANON_KEY."
+    );
+  }
+
+  return { supabaseUrl, supabaseAnonKey };
+}
+
+export function getServerClients() {
+
+  const stripeSecretKey =
+    cleanEnvironmentValue(
+      process.env.STRIPE_SECRET_KEY
+    );
+
+  const { supabaseUrl, supabaseAnonKey } = getSupabaseServerConfig();
+
+  if (!stripeSecretKey) {
+    throw new Error(
+      "Brak STRIPE_SECRET_KEY w zmiennych środowiskowych."
     );
   }
 
