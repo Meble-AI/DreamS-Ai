@@ -56,6 +56,19 @@ function estimateBoardArea(cabinets: Module[]) {
   }, { carcass: 0, fronts: 0, backs: 0, meters: 0 });
 }
 
+export function kitchenEstimateSummary(cabinets: Module[], design: KitchenDesign) {
+  const area = estimateBoardArea(cabinets);
+  const materials = design.materials;
+  const front = String(materials?.fronts || "");
+  const base = area.meters * pricing.basePricePerMeter;
+  const frontExtra = /lakier/.test(front.toLowerCase()) ? pricing.fronts.lakier
+    : /akryl/.test(front.toLowerCase()) ? pricing.fronts.akryl : 0;
+  const lighting = materials?.lighting?.length ? pricing.accessories.led : 0;
+  const midpoint = base + frontExtra + lighting;
+  const round = (value: number) => Math.round(value / 100) * 100;
+  return { area, materials, front, base: round(base), frontExtra, lighting, low: round(midpoint * 0.8), high: round(midpoint * 1.25) };
+}
+
 export async function kitchenWorkbook(cabinets: Module[], design: KitchenDesign, workshop: boolean, settings: SheetSettings = sheetSettings) {
   const book = new ExcelJS.Workbook();
   book.creator = "DreamS AI";
@@ -74,25 +87,17 @@ export async function kitchenWorkbook(cabinets: Module[], design: KitchenDesign,
   ]));
 
   const estimate = book.addWorksheet("Kosztorys");
-  const area = estimateBoardArea(cabinets);
-  const materials = design.materials;
-  const front = String(materials?.fronts || "");
-  const base = area.meters * pricing.basePricePerMeter;
-  const frontExtra = /lakier/.test(front.toLowerCase()) ? pricing.fronts.lakier
-    : /akryl/.test(front.toLowerCase()) ? pricing.fronts.akryl : 0;
-  const lighting = materials?.lighting?.length ? pricing.accessories.led : 0;
-  const midpoint = base + frontExtra + lighting;
-  const round = (value: number) => Math.round(value / 100) * 100;
+  const { area, materials, front, base, frontExtra, lighting, low, high } = kitchenEstimateSummary(cabinets, design);
   estimate.addRows([
     ["Pozycja", "Materiał / reguła", "Ilość lub kwota od", "Jednostka / uwagi", "Kwota do (PLN)"],
     ["Korpus", materials?.carcass || "Płyta 18 mm", Number((area.carcass * 1.15).toFixed(2)), "m² z zapasem 15%"],
     ["Front", front || "Do ustalenia", Number((area.fronts * 1.15).toFixed(2)), "m² z zapasem 15%"],
     ["Plecy", "Szacunek powierzchni", Number((area.backs * 1.15).toFixed(2)), "m² z zapasem 15%"],
     ["Blat", materials?.countertop || "Do ustalenia", "", "Rodzaj i cenę sprawdź po wyborze dostawcy"],
-    ["Zabudowa", `${area.meters.toFixed(2)} mb modułów × ${pricing.basePricePerMeter} zł`, round(base)],
+    ["Zabudowa", `${area.meters.toFixed(2)} mb modułów × ${pricing.basePricePerMeter} zł`, base],
     ["Dopłata za fronty", front || "Do ustalenia", frontExtra],
     ["Oświetlenie", "Szacunek", lighting],
-    ["Przedział orientacyjny", "PLN, stawki modelowe DreamS AI", round(midpoint * 0.8), "PLN", round(midpoint * 1.25)],
+    ["Przedział orientacyjny", "PLN, stawki modelowe DreamS AI", low, "PLN", high],
   ]);
 
   if (workshop) {
