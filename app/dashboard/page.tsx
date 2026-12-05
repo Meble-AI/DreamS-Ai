@@ -13,6 +13,9 @@ import html2canvas from "html2canvas";
 import ProjectVersions
 from "@/components/ProjectVersions";
 
+const defaultOrderMessage =
+  "Dzień dobry, proszę o orientacyjną wycenę wykonania kuchni na podstawie mojego projektu. Proszę również o informację o przewidywanym terminie realizacji.";
+
 export default function Home() {
 
   const [message, setMessage] =
@@ -94,7 +97,7 @@ export default function Home() {
     useState(false);
 
   const [orderMessage, setOrderMessage] =
-    useState("");
+    useState(defaultOrderMessage);
 
   const [orderSending, setOrderSending] = useState(false);
   const [orderError, setOrderError] = useState("");
@@ -1404,6 +1407,7 @@ try {
 
   function orderProject() {
     setOrderError("");
+    if (orderSent) setOrderMessage(defaultOrderMessage);
     setOrderSent(false);
 
     const latestImage =
@@ -1462,7 +1466,6 @@ try {
       const result = await response.json().catch(() => null);
       if (!response.ok || !result?.ok) throw new Error(result?.error || "Nie udało się wysłać zapytania.");
       setOrderSent(true);
-      setOrderMessage("");
     } catch (cause) {
       setOrderError(cause instanceof Error ? cause.message : "Nie udało się wysłać zapytania.");
     } finally {
@@ -7834,7 +7837,11 @@ try {
 
             </div>
 
+            <label htmlFor="order-message" className="mt-4 block text-sm font-semibold text-gray-200">
+              Komentarz do wyceny
+            </label>
             <textarea
+              id="order-message"
               value={
                 orderMessage
               }
@@ -7846,7 +7853,7 @@ try {
               maxLength={3000}
               placeholder="Dodatkowe uwagi do realizacji..."
               className="
-                mt-4
+                mt-2
                 min-h-[130px]
                 w-full
                 rounded-2xl
@@ -7860,21 +7867,19 @@ try {
               "
             />
 
-            {orderError && (
-              <div role="alert" className="mt-4 text-sm text-red-300">
-                <p>{orderError}</p>
-                <a className="mt-2 inline-block underline" href={
-                  `mailto:biuro@dreams-meble.pl?subject=${encodeURIComponent("Zapytanie o realizację projektu DreamS AI")}&body=${encodeURIComponent([
-                    `ID projektu: ${projectId || "nie zapisano"}`,
-                    `Klient: ${name}`,
-                    `E-mail: ${email}`,
-                    `Telefon: ${phone}`,
-                    `Miejscowość: ${city}`,
-                    "",
-                    orderMessage,
-                  ].join("\n"))}`
-                }>Otwórz wiadomość w swojej poczcie</a>
-              </div>
+            {orderError && <p role="alert" className="mt-4 text-sm text-red-300">{orderError}</p>}
+            {!orderSent && (
+              <a className="mt-3 inline-block text-sm text-[#f4ca73] underline" href={
+                `mailto:biuro@dreams-meble.pl?subject=${encodeURIComponent("Zapytanie o realizację projektu DreamS AI")}&body=${encodeURIComponent([
+                  `ID projektu: ${projectId || "nie zapisano"}`,
+                  `Klient: ${name}`,
+                  `E-mail: ${email}`,
+                  `Telefon: ${phone}`,
+                  `Miejscowość: ${city}`,
+                  "",
+                  orderMessage,
+                ].join("\n"))}`
+              }>Otwórz wiadomość w swojej poczcie</a>
             )}
             {orderSent && <p role="status" className="mt-4 text-sm text-emerald-300">Zapytanie wysłane do DreamS Meble.</p>}
             <button
