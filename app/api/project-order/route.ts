@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
+import { getSupabaseServerConfig } from "@/lib/checkout-server";
 
 export const runtime = "nodejs";
 
 const error = (message: string, status: number) => Response.json({ error: message }, { status });
 
 export async function POST(request: Request) {
-  const token = request.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1];
+  const token = request.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1];
   if (!token) return error("Zaloguj się, aby wysłać zapytanie.", 401);
 
   const body = await request.json().catch(() => null);
@@ -20,16 +21,23 @@ export async function POST(request: Request) {
     return error("Podaj imię i sprawdź długość wpisanych danych.", 400);
   }
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
-  if (!url || !key) return error("Wysyłka jest chwilowo niedostępna.", 503);
+  let config: ReturnType<typeof getSupabaseServerConfig>;
+  try {
+    config = getSupabaseServerConfig();
+  } catch {
+    return error("Wysyłka jest chwilowo niedostępna.", 503);
+  }
 
   try {
-    const supabase = createClient(url, key, {
+    const supabase = createClient(config.supabaseUrl, config.supabaseAnonKey, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       global: { headers: { Authorization: `Bearer ${token}` } },
     });
     const { data: { user }, error: authError } = await supabase.auth.getUser(token);
+    if (authError && ![400, 401, 403].includes(authError.status ?? 0)) {
+      console.error("PROJECT_ORDER_AUTH service status:", authError.status);
+      return error("Nie udało się sprawdzić sesji. Spróbuj ponownie za chwilę.", 503);
+    }
     if (authError || !user?.email) return error("Zaloguj się ponownie, aby wysłać zapytanie.", 401);
 
     const { data: project, error: projectError } = await supabase.from("projects")
