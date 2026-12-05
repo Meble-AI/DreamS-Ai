@@ -1,3 +1,4 @@
+import { addonPriceAndPoints } from "@/lib/project-addons";
 import Image from "next/image";
 import Link from "next/link";
 import HeroConfigurator from "@/components/HeroConfigurator";
@@ -101,12 +102,12 @@ export default function Home() {
           </article>
           <article className="hairline rounded-[1.75rem] p-6">
             <h3 className="text-xl font-bold">Kosztorys</h3>
-            <p className="mt-2 font-semibold text-[#f0c56e]">Odblokowanie w projekcie</p>
+            <p className="mt-2 font-semibold text-[#f0c56e]">{addonPriceAndPoints("estimate")}</p>
             <p className="mt-3 text-gray-300">Pobierz Excel z orientacyjną ceną, zestawieniem szafek i szacunkowym zużyciem materiałów.</p>
           </article>
           <article className="hairline rounded-[1.75rem] p-6">
             <h3 className="text-xl font-bold">Samodzielny montaż</h3>
-            <p className="mt-2 font-semibold text-[#f0c56e]">Dostępny po kosztorysie</p>
+            <p className="mt-2 font-semibold text-[#f0c56e]">{addonPriceAndPoints("workshop")}</p>
             <p className="mt-3 text-gray-300">Po kosztorysie możesz dokupić formatki i okucia dla projektów ze standardowymi szafkami.</p>
           </article>
         </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { addonPriceAndPoints } from "@/lib/project-addons";
 import {
   useCallback,
   useEffect,
@@ -325,7 +326,17 @@ export default function PricingPage() {
         <section className="mt-10 rounded-3xl border border-white/10 bg-white/[0.04] p-6 sm:p-8">
           <h2 className="text-2xl font-bold">Dodatki kupujesz do wybranej kuchni</h2>
           <p className="mt-3 text-gray-300">Po zapisaniu wizualizacji możesz odblokować kosztorys w panelu projektu. Dla standardowej zabudowy po odblokowaniu kosztorysu dostępny jest pakiet formatek i okuć.</p>
-          <p className="mt-2 text-gray-300">139,97 zł łącznie za pakiet START, kosztorys i zestaw do samodzielnego montażu jednej kuchni.</p>
+          <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="rounded-xl border border-white/10 p-4">
+              <dt className="text-sm text-gray-300">Kosztorys kuchni</dt>
+              <dd className="mt-1 font-bold text-[#f0c56e]">{addonPriceAndPoints("estimate")}</dd>
+            </div>
+            <div className="rounded-xl border border-white/10 p-4">
+              <dt className="text-sm text-gray-300">Dokumentacja DIY</dt>
+              <dd className="mt-1 font-bold text-[#f0c56e]">{addonPriceAndPoints("workshop")}</dd>
+            </div>
+          </dl>
+          <p className="mt-3 text-sm text-gray-400">Dostępny sposób odblokowania zobaczysz w panelu zapisanego projektu.</p>
         </section>
 
         <section className="mt-20 rounded-[32px] border border-white/10 bg-[#0c1016] p-6 sm:p-8">
