@@ -6,7 +6,7 @@ import { cutSettingLimits, sheetSettings, validCutSettings, type CutSettings } f
 import { addonPrice, type Addon, projectAddons } from "@/lib/project-addons";
 import { supabase } from "@/lib/supabase";
 
-type Status = { paid: Record<Addon, boolean>; available: Record<Addon, boolean>; bundleAvailable?: boolean; pointsEnabled: boolean; current: Record<Addon, boolean>; currentAvailable: Record<Addon, boolean> };
+type Status = { paid: Record<Addon, boolean>; available: Record<Addon, boolean>; bundleAvailable?: boolean; presentationAvailable?: boolean; pointsEnabled: boolean; current: Record<Addon, boolean>; currentAvailable: Record<Addon, boolean> };
 
 async function requestAddon(projectId: string, action: string, sessionId: string | null, addon?: Addon, signal?: AbortSignal, cutSettings?: CutSettings) {
   const { data: { session } } = await supabase.auth.getSession();
@@ -78,10 +78,10 @@ function ProjectAddonOptions({ projectId }: { projectId: string }) {
     }
   }
 
-  async function handleAddon(addon: Addon, bundle = false) {
+  async function handleAddon(addon: Addon, format: "excel" | "bundle" | "presentation" = "excel") {
     if (!status || lock.current || (addon === "workshop" && status.paid.workshop && !cutSettingsValid)) return;
     lock.current = true;
-    setBusy(bundle ? "bundle" : addon);
+    setBusy(format === "bundle" ? "bundle" : addon);
     setError("");
     try {
       if (!status.paid[addon]) {
@@ -92,11 +92,11 @@ function ProjectAddonOptions({ projectId }: { projectId: string }) {
         return;
       }
 
-      const response = await requestAddon(projectId, bundle ? "bundle" : "download", sessionId, addon, undefined, addon === "workshop" ? cutSettings : undefined);
+      const response = await requestAddon(projectId, format === "excel" ? "download" : format, sessionId, addon, undefined, addon === "workshop" ? cutSettings : undefined);
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement("a");
       link.href = url;
-      link.download = bundle ? "DreamS-Komplet-projektu.zip" : addon === "estimate" ? "DreamS-kosztorys.xlsx" : "DreamS-formatki-i-okucia.xlsx";
+      link.download = format === "bundle" ? "DreamS-Komplet-projektu.zip" : format === "presentation" ? "DreamS-Projekt-i-kosztorys.pdf" : addon === "estimate" ? "DreamS-kosztorys.xlsx" : "DreamS-formatki-i-okucia.xlsx";
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (cause) {
@@ -175,6 +175,13 @@ function ProjectAddonOptions({ projectId }: { projectId: string }) {
                   {busy === addon ? "Chwilę…" : paid ? (points && !status?.current[addon] ? "Pobierz poprzednią wersję" : "Pobierz Excel") : `Odblokuj za ${addonPrice(addon)}`}
                 </button>
               )}
+              {addon === "estimate" && status?.presentationAvailable && (
+                <button type="button" onClick={() => void handleAddon("estimate", "presentation")}
+                  disabled={busy !== null}
+                  className="mt-3 w-full rounded-xl border border-[#f0c56e]/60 px-4 py-3 font-bold text-[#f0c56e] disabled:opacity-45">
+                  Pobierz projekt i kosztorys (PDF)
+                </button>
+              )}
               {showPoints && (
                 <button type="button" onClick={() => void unlockWithPoints(addon)}
                   disabled={busy !== null || needsEstimate}
@@ -184,7 +191,7 @@ function ProjectAddonOptions({ projectId }: { projectId: string }) {
               )}
               {addon === "workshop" && paid && available && (
                 status?.bundleAvailable ? (
-                  <button type="button" onClick={() => void handleAddon("workshop", true)}
+                  <button type="button" onClick={() => void handleAddon("workshop", "bundle")}
                     disabled={busy !== null || !cutSettingsValid}
                     className="mt-3 w-full rounded-xl border border-[#f0c56e]/60 px-4 py-3 font-bold text-[#f0c56e] disabled:opacity-45">
                     {busy === "bundle" ? "Przygotowuję ZIP…" : "Pobierz komplet projektu (ZIP)"}

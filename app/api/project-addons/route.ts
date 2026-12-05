@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import type Stripe from "stripe";
 import type { KitchenDesign } from "@/lib/ai/designKitchen";
 import { validCutSettings, sheetSettings } from "@/lib/board-cut-plan";
-import { kitchenBundle, savedVisualization } from "@/lib/kitchen-bundle";
+import { kitchenBundle, kitchenPresentation, savedVisualization } from "@/lib/kitchen-bundle";
 import { getServerClients } from "@/lib/checkout-server";
 import { cabinetSchedule, kitchenWorkbook, workshopSupported } from "@/lib/kitchen-documents";
 import { type Addon, projectAddons } from "@/lib/project-addons";
@@ -35,7 +35,8 @@ export async function POST(request: Request) {
   const action = body?.action;
   if (typeof projectId !== "string" || !/^[a-z0-9-]{1,80}$/i.test(projectId) ||
       (action === "bundle" && addon !== "workshop") ||
-      (action !== "status" && (!addon || !["buy", "unlock", "download", "bundle"].includes(action)))) {
+      (action === "presentation" && addon !== "estimate") ||
+      (action !== "status" && (!addon || !["buy", "unlock", "download", "bundle", "presentation"].includes(action)))) {
     return error("Nieprawidłowe dane projektu.", 400);
   }
 
@@ -128,8 +129,10 @@ export async function POST(request: Request) {
     const bundleAvailable = Boolean(estimateDesign && workshopDesign && visualization &&
       workshopDesign === design && (!purchasedImage || purchasedImage === imageFingerprint));
 
+    const presentationAvailable = Boolean(estimateDesign && estimateDesign === design && visualization);
     if (action === "status") {
       return Response.json({
+        presentationAvailable,
         paid,
         pointsEnabled,
         current: { estimate: estimateAccess.current, workshop: workshopAccess.current },
@@ -160,6 +163,17 @@ export async function POST(request: Request) {
       if (result?.status === "needs_estimate") return error("Najpierw odblokuj kosztorys dla tej wersji projektu.", 409);
       if (!["unlocked", "already_unlocked"].includes(result?.status)) return error("Nie udało się rozliczyć punktów.", 409);
       return Response.json({ ok: true, credits: result.credits });
+    }
+
+    if (action === "presentation") {
+      if (!estimateDesign) return error("Najpierw odblokuj kosztorys dla projektu.", 403);
+      if (!presentationAvailable || !visualization) return error("Brakuje wizualizacji dla zakupionej wersji.", 409);
+      const pdf = await kitchenPresentation(cabinetSchedule(estimateDesign), estimateDesign, visualization);
+      return new Response(pdf, { headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": 'attachment; filename="DreamS-Projekt-i-kosztorys.pdf"',
+        "Cache-Control": "private, no-store",
+      } });
     }
 
     if (action === "bundle") {
