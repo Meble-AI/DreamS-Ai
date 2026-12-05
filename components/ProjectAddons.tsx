@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { cutSettingLimits, sheetSettings, validCutSettings, type CutSettings } from "@/lib/board-cut-plan";
-import { addonPrice, type Addon, projectAddons } from "@/lib/project-addons";
+import { addonPrice, addonPriceAndPoints, type Addon, projectAddons } from "@/lib/project-addons";
 import { supabase } from "@/lib/supabase";
 
 type Status = { paid: Record<Addon, boolean>; available: Record<Addon, boolean>; bundleAvailable?: boolean; presentationAvailable?: boolean; pointsEnabled: boolean; current: Record<Addon, boolean>; currentAvailable: Record<Addon, boolean> };
@@ -140,6 +140,7 @@ function ProjectAddonOptions({ projectId }: { projectId: string }) {
           return (
             <article key={addon} className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
               <h3 className="font-bold">{projectAddons[addon].name}</h3>
+              <p className="mt-1 font-semibold text-[#f0c56e]">{addonPriceAndPoints(addon)}</p>
               <p className="mt-2 text-sm leading-6 text-gray-300">
                 {addon === "estimate"
                   ? "Orientacyjny koszt, rozpiska szafek i szacunkowe zużycie materiałów. Plik Excel."

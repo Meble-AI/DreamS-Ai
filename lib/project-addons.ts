@@ -9,3 +9,7 @@ export function addonPrice(addon: Addon) {
   return new Intl.NumberFormat("pl-PL", { style: "currency", currency: "PLN" })
     .format(projectAddons[addon].amount / 100);
 }
+
+export function addonPriceAndPoints(addon: Addon) {
+  return `${addonPrice(addon)} · ${projectAddons[addon].points} pkt`;
+}
